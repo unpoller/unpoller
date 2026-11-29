@@ -1,6 +1,9 @@
 package influxunifi
 
 import (
+	"math"
+	"strconv"
+
 	"github.com/unpoller/unifi/v6"
 )
 
@@ -35,14 +38,6 @@ func (u *InfluxUnifi) batchTopology(r report, t *unifi.Topology) {
 	for i := range t.Edges {
 		e := &t.Edges[i]
 
-		edgeTags := map[string]string{
-			"uplink_mac":   e.UplinkMac,
-			"downlink_mac": e.DownlinkMac,
-			"link_type":    e.Type,
-			"site_name":    t.SiteName,
-			"source":       t.SourceName,
-		}
-
 		switch e.Type {
 		case "WIRED":
 			wired++
@@ -51,6 +46,7 @@ func (u *InfluxUnifi) batchTopology(r report, t *unifi.Topology) {
 				fullDuplex++
 			}
 
+			edgeTags := buildTopologyEdgeTags(e, t.SiteName, t.SourceName, "WIRED", 0)
 			edgeFields := map[string]any{
 				"rate_mbps": e.RateMbps.Val,
 			}
@@ -60,9 +56,19 @@ func (u *InfluxUnifi) batchTopology(r report, t *unifi.Topology) {
 		case "WIRELESS":
 			wireless++
 
-			edgeTags["essid"] = e.Essid
-			edgeTags["radio_band"] = e.RadioBand
-			edgeTags["protocol"] = e.Protocol
+			edgeTags := buildTopologyEdgeTags(e, t.SiteName, t.SourceName, "WIRELESS", 3)
+
+			if e.Essid != "" {
+				edgeTags["essid"] = e.Essid
+			}
+
+			if e.RadioBand != "" {
+				edgeTags["radio_band"] = e.RadioBand
+			}
+
+			if e.Protocol != "" {
+				edgeTags["protocol"] = e.Protocol
+			}
 
 			edgeFields := map[string]any{
 				"experience_score": e.ExperienceScore.Val,
@@ -90,4 +96,44 @@ func (u *InfluxUnifi) batchTopology(r report, t *unifi.Topology) {
 	}
 
 	r.send(&metric{Table: "topology_summary", Tags: summaryTags, Fields: summaryFields})
+}
+
+func buildTopologyEdgeTags(e *unifi.TopologyEdge, siteName, sourceName, linkType string, extraCap int) map[string]string {
+	tags := make(map[string]string, 7+extraCap)
+
+	if e.UplinkMac != "" {
+		tags["uplink_mac"] = e.UplinkMac
+	}
+
+	if p := topologyPort(e.UplinkPortNumber); p != "" {
+		tags["uplink_port"] = p
+	}
+
+	if e.DownlinkMac != "" {
+		tags["downlink_mac"] = e.DownlinkMac
+	}
+
+	if p := topologyPort(e.DownlinkPortNumber); p != "" {
+		tags["downlink_port"] = p
+	}
+
+	tags["link_type"] = linkType
+
+	if siteName != "" {
+		tags["site_name"] = siteName
+	}
+
+	if sourceName != "" {
+		tags["source"] = sourceName
+	}
+
+	return tags
+}
+
+func topologyPort(p unifi.FlexInt) string {
+	if math.IsNaN(p.Val) || math.IsInf(p.Val, 0) || p.Val < 1 || p.Val > math.MaxInt32 || math.Trunc(p.Val) != p.Val {
+		return ""
+	}
+
+	return strconv.Itoa(int(p.Val))
 }
