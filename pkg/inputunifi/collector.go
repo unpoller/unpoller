@@ -5,6 +5,7 @@ import (
 	"crypto/md5"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -37,11 +38,17 @@ func (u *InputUnifi) newDynamicCntrlr(url string) (bool, *Controller) {
 		return false, c
 	}
 
-	ccopy := u.Default // copy defaults into new controller
-	u.dynamic[url] = &ccopy
-	u.dynamic[url].URL = url
+	if u.dynamic == nil {
+		u.dynamic = make(map[string]*Controller)
+	}
 
-	return true, u.dynamic[url]
+	ccopy := u.Default // copy defaults into new controller
+	ccopy.SkipIntegration = slices.Clone(u.Default.SkipIntegration)
+	ccopy.syncSkipMask()
+	ccopy.URL = url
+	u.dynamic[url] = &ccopy
+
+	return true, &ccopy
 }
 
 func (u *InputUnifi) dynamicController(filter *poller.Filter) (*poller.Metrics, error) {
@@ -548,27 +555,47 @@ func (u *InputUnifi) collectLegacyPerSite(c *Controller, sites []*unifi.Site, m 
 	}
 }
 
-// collectIntegrationV1 collects all Integration/v1 endpoints (Network 9.3.43+, API key required).
+// collectIntegrationV1 collects enabled Integration/v1 endpoints (Network 9.3.43+, API key required).
 // Only called when c.APIKey != "", so ErrAPIKeyRequired will not be returned.
 // ErrEndpointNotFound is expected on firmware older than Network 9.3.43.
-//
-//nolint:cyclop,funlen
+// Any collection named in c.SkipIntegration is skipped without issuing its HTTP request.
 func (u *InputUnifi) collectIntegrationV1(c *Controller, sites []*unifi.Site, m *Metrics) {
-	// Fetch integration sites — required for all per-site Integration/v1 calls.
-	integrationSites, err := c.Unifi.GetIntegrationSites()
-	if err != nil {
-		if errors.Is(err, unifi.ErrEndpointNotFound) {
-			// Integration/v1 requires Network 9.3.43+. Controllers below that return 404.
-			u.LogDebugf("unifi.GetIntegrationSites(%s): Integration/v1 not available (Network 9.3.43+ required)", c.URL)
-		} else {
-			// Unexpected failure (auth expiry, network error, 500) while an API key is configured.
-			// All per-site Integration/v1 data will be absent until this resolves.
-			u.Logf("unifi.GetIntegrationSites(%s): %v (skipping Integration/v1 per-site collection)", c.URL, err)
-		}
-
+	skip := c.effectiveSkipMask()
+	if skip.skipAll() {
 		return
 	}
 
+	if !skip.skipAllPerSite() {
+		// Fetch integration sites — required for all per-site Integration/v1 calls.
+		integrationSites, err := c.Unifi.GetIntegrationSites()
+		if err != nil {
+			if errors.Is(err, unifi.ErrEndpointNotFound) {
+				// Integration/v1 requires Network 9.3.43+. Controllers below that return 404.
+				u.LogDebugf("unifi.GetIntegrationSites(%s): Integration/v1 not available (Network 9.3.43+ required)", c.URL)
+
+				return
+			}
+
+			// Unexpected failure (auth expiry, network error, 500) while an API key is configured.
+			// Per-site Integration/v1 data will be absent until this resolves, while global endpoints can still run.
+			u.Logf("unifi.GetIntegrationSites(%s): %v (skipping Integration/v1 per-site collection)", c.URL, err)
+		} else {
+			u.collectIntegrationV1Sites(c, sites, integrationSites, m, skip)
+		}
+	}
+
+	if !skip.skipAllGlobal() {
+		u.collectIntegrationV1Global(c, m, skip)
+	}
+}
+
+func (u *InputUnifi) collectIntegrationV1Sites(
+	c *Controller,
+	sites []*unifi.Site,
+	integrationSites []*unifi.IntegrationSite,
+	m *Metrics,
+	skip integrationSkipMask,
+) {
 	u.LogDebugf("Found %d IntegrationSites", len(integrationSites))
 
 	// Build a map from legacy site name → IntegrationSite to match user-configured sites.
@@ -585,112 +612,160 @@ func (u *InputUnifi) collectIntegrationV1(c *Controller, sites []*unifi.Site, m 
 			continue
 		}
 
+		u.collectIntegrationV1Site(c, is, m, skip)
+	}
+}
+
+// collectIntegrationV1Site collects enabled per-site Integration/v1 endpoints for one site.
+//
+//nolint:cyclop,funlen
+func (u *InputUnifi) collectIntegrationV1Site(
+	c *Controller,
+	is *unifi.IntegrationSite,
+	m *Metrics,
+	skip integrationSkipMask,
+) {
+	if !skip.skip(skipDeviceStats) {
 		if devStats, err := c.Unifi.GetAllIntegrationDeviceStats(is); err != nil {
 			u.LogDebugf("unifi.GetAllIntegrationDeviceStats(%s, %s): %v (continuing)", c.URL, is.Name, err)
 		} else {
 			m.IntegrationDevStats = append(m.IntegrationDevStats, devStats...)
 		}
+	}
 
+	if !skip.skip(skipWifiBroadcasts) {
 		if broadcasts, err := c.Unifi.GetWifiBroadcasts(is); err != nil {
 			u.LogDebugf("unifi.GetWifiBroadcasts(%s, %s): %v (continuing)", c.URL, is.Name, err)
 		} else {
 			m.WifiBroadcasts = append(m.WifiBroadcasts, broadcasts...)
 		}
+	}
 
+	if !skip.skip(skipFirewallZones) {
 		if zones, err := c.Unifi.GetFirewallZones(is); err != nil {
 			u.LogDebugf("unifi.GetFirewallZones(%s, %s): %v (continuing)", c.URL, is.Name, err)
 		} else {
 			m.FirewallZones = append(m.FirewallZones, zones...)
 		}
+	}
 
+	if !skip.skip(skipACLRules) {
 		if rules, err := c.Unifi.GetACLRules(is); err != nil {
 			u.LogDebugf("unifi.GetACLRules(%s, %s): %v (continuing)", c.URL, is.Name, err)
 		} else {
 			m.ACLRules = append(m.ACLRules, rules...)
 		}
+	}
 
+	if !skip.skip(skipVPNServers) {
 		if servers, err := c.Unifi.GetVPNServers(is); err != nil {
 			u.LogDebugf("unifi.GetVPNServers(%s, %s): %v (continuing)", c.URL, is.Name, err)
 		} else {
 			m.VPNServers = append(m.VPNServers, servers...)
 		}
+	}
 
+	if !skip.skip(skipSiteToSiteTunnels) {
 		if tunnels, err := c.Unifi.GetSiteToSiteTunnels(is); err != nil {
 			u.LogDebugf("unifi.GetSiteToSiteTunnels(%s, %s): %v (continuing)", c.URL, is.Name, err)
 		} else {
 			m.SiteToSiteTunnels = append(m.SiteToSiteTunnels, tunnels...)
 		}
+	}
 
+	if !skip.skip(skipLAGs) {
 		if lags, err := c.Unifi.GetLAGs(is); err != nil {
 			u.LogDebugf("unifi.GetLAGs(%s, %s): %v (continuing)", c.URL, is.Name, err)
 		} else {
 			m.LAGs = append(m.LAGs, lags...)
 		}
+	}
 
+	if !skip.skip(skipMCLAGDomains) {
 		if mclags, err := c.Unifi.GetMCLAGDomains(is); err != nil {
 			u.LogDebugf("unifi.GetMCLAGDomains(%s, %s): %v (continuing)", c.URL, is.Name, err)
 		} else {
 			m.MCLAGDomains = append(m.MCLAGDomains, mclags...)
 		}
+	}
 
+	if !skip.skip(skipSwitchStacks) {
 		if stacks, err := c.Unifi.GetSwitchStacks(is); err != nil {
 			u.LogDebugf("unifi.GetSwitchStacks(%s, %s): %v (continuing)", c.URL, is.Name, err)
 		} else {
 			m.SwitchStacks = append(m.SwitchStacks, stacks...)
 		}
+	}
 
+	if !skip.skip(skipDNSPolicies) {
 		if policies, err := c.Unifi.GetDNSPolicies(is); err != nil {
 			u.LogDebugf("unifi.GetDNSPolicies(%s, %s): %v (continuing)", c.URL, is.Name, err)
 		} else {
 			m.DNSPolicies = append(m.DNSPolicies, policies...)
 		}
+	}
 
+	if !skip.skip(skipRADIUSProfiles) {
 		if profiles, err := c.Unifi.GetRADIUSProfiles(is); err != nil {
 			u.LogDebugf("unifi.GetRADIUSProfiles(%s, %s): %v (continuing)", c.URL, is.Name, err)
 		} else {
 			m.RADIUSProfiles = append(m.RADIUSProfiles, profiles...)
 		}
+	}
 
+	if !skip.skip(skipTrafficMatchingLists) {
 		if lists, err := c.Unifi.GetTrafficMatchingLists(is); err != nil {
 			u.LogDebugf("unifi.GetTrafficMatchingLists(%s, %s): %v (continuing)", c.URL, is.Name, err)
 		} else {
 			m.TrafficMatchingLists = append(m.TrafficMatchingLists, lists...)
 		}
+	}
 
+	if !skip.skip(skipHotspotVouchers) {
 		if vouchers, err := c.Unifi.GetHotspotVouchers(is); err != nil {
 			u.LogDebugf("unifi.GetHotspotVouchers(%s, %s): %v (continuing)", c.URL, is.Name, err)
 		} else {
 			m.HotspotVouchers = append(m.HotspotVouchers, vouchers...)
 		}
 	}
+}
 
-	// Global Integration/v1 collections (not per-site).
-	if apps, err := c.Unifi.GetDPIApplications(); err != nil {
-		u.LogDebugf("unifi.GetDPIApplications(%s): %v (continuing)", c.URL, err)
-	} else {
-		m.DPIApplications = append(m.DPIApplications, apps...)
-		u.LogDebugf("Found %d DPIApplications", len(apps))
+// collectIntegrationV1Global collects enabled global (non-per-site) Integration/v1 endpoints.
+func (u *InputUnifi) collectIntegrationV1Global(c *Controller, m *Metrics, skip integrationSkipMask) {
+	if !skip.skip(skipDPIApplications) {
+		if apps, err := c.Unifi.GetDPIApplications(); err != nil {
+			u.LogDebugf("unifi.GetDPIApplications(%s): %v (continuing)", c.URL, err)
+		} else {
+			m.DPIApplications = append(m.DPIApplications, apps...)
+			u.LogDebugf("Found %d DPIApplications", len(apps))
+		}
 	}
 
-	if cats, err := c.Unifi.GetDPICategories(); err != nil {
-		u.LogDebugf("unifi.GetDPICategories(%s): %v (continuing)", c.URL, err)
-	} else {
-		m.DPICategories = append(m.DPICategories, cats...)
-		u.LogDebugf("Found %d DPICategories", len(cats))
+	if !skip.skip(skipDPICategories) {
+		if cats, err := c.Unifi.GetDPICategories(); err != nil {
+			u.LogDebugf("unifi.GetDPICategories(%s): %v (continuing)", c.URL, err)
+		} else {
+			m.DPICategories = append(m.DPICategories, cats...)
+			u.LogDebugf("Found %d DPICategories", len(cats))
+		}
 	}
 
-	if pending, err := c.Unifi.GetPendingDevices(); err != nil {
-		u.LogDebugf("unifi.GetPendingDevices(%s): %v (continuing)", c.URL, err)
-	} else {
-		m.PendingDevices = append(m.PendingDevices, pending...)
-		u.LogDebugf("Found %d PendingDevices", len(pending))
+	if !skip.skip(skipPendingDevices) {
+		if pending, err := c.Unifi.GetPendingDevices(); err != nil {
+			u.LogDebugf("unifi.GetPendingDevices(%s): %v (continuing)", c.URL, err)
+		} else {
+			m.PendingDevices = append(m.PendingDevices, pending...)
+			u.LogDebugf("Found %d PendingDevices", len(pending))
+		}
 	}
 
-	if countries, err := c.Unifi.GetCountries(); err != nil {
-		u.LogDebugf("unifi.GetCountries(%s): %v (continuing)", c.URL, err)
-	} else {
-		m.Countries = append(m.Countries, countries...)
-		u.LogDebugf("Found %d Countries", len(countries))
+	if !skip.skip(skipCountries) {
+		if countries, err := c.Unifi.GetCountries(); err != nil {
+			u.LogDebugf("unifi.GetCountries(%s): %v (continuing)", c.URL, err)
+		} else {
+			m.Countries = append(m.Countries, countries...)
+			u.LogDebugf("Found %d Countries", len(countries))
+		}
 	}
 }
 

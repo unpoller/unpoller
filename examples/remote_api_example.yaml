@@ -30,6 +30,7 @@ unifi:
     save_rogue: true
     save_speedtest: true
     skip_device_tags: false
+    skip_integration: []
     save_syslog: true
     save_protect_logs: false
     # Remote API requires SSL verification
