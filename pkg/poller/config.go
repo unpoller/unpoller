@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/spf13/pflag"
-	"golift.io/cnfg"
 	"golift.io/cnfgfile"
 )
 
@@ -210,15 +209,16 @@ func getFirstFile(files []string) (string, error) {
 	return "", fmt.Errorf("finding file: %w", err)
 }
 
-// parseInterface parses the config file and environment variables into the provided interface.
+// parseInterface parses the config file and environment variables (including
+// <KEY>_FILE secret variables) into the provided interface.
 func (u *UnifiPoller) parseInterface(i any) error {
 	// Parse config file into provided interface.
 	if err := cnfgfile.Unmarshal(i, u.Flags.ConfigFile); err != nil {
 		return fmt.Errorf("cnfg unmarshal: %w", err)
 	}
 
-	// Parse environment variables into provided interface.
-	if _, err := cnfg.UnmarshalENV(i, ENVConfigPrefix); err != nil {
+	// Parse environment variables (with _FILE secret expansion) into provided interface.
+	if _, err := UnmarshalENV(i, ENVConfigPrefix); err != nil {
 		return fmt.Errorf("env unmarshal: %w", err)
 	}
 
