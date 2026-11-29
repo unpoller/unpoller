@@ -80,12 +80,17 @@ func (u *InputUnifi) Initialize(l poller.Logger) error {
 
 	if len(u.Controllers) == 0 {
 		u.setDefaults(&u.Default)
+		u.warnSkipIntegration(&u.Default)
 		u.Logf("No controllers configured. Polling dynamic controllers only! Defaults:")
 		u.logController(&u.Default)
+	} else if u.Dynamic {
+		u.setDefaults(&u.Default)
+		u.warnSkipIntegration(&u.Default)
 	}
 
 	for i, c := range u.Controllers {
 		u.warnProtectOnly(u.setControllerDefaults(c))
+		u.warnSkipIntegration(c)
 
 		if err := u.getUnifi(c); err != nil {
 			u.LogErrorf("Controller %d of %d Auth or Connection Error, retrying: %v", i+1, len(u.Controllers), err)
@@ -120,8 +125,11 @@ func (u *InputUnifi) DebugInput() (bool, error) {
 
 	if len(u.Controllers) == 0 {
 		u.setDefaults(&u.Default)
+		u.warnSkipIntegration(&u.Default)
 		u.Logf("No controllers configured. Polling dynamic controllers only! Defaults:")
 		u.logController(&u.Default)
+	} else if u.Dynamic {
+		u.warnSkipIntegration(&u.Default)
 	}
 
 	allOK := true
@@ -129,7 +137,10 @@ func (u *InputUnifi) DebugInput() (bool, error) {
 	var allErrors error
 
 	for i, c := range u.Controllers {
-		if err := u.getUnifi(u.setControllerDefaults(c)); err != nil {
+		u.setControllerDefaults(c)
+		u.warnSkipIntegration(c)
+
+		if err := u.getUnifi(c); err != nil {
 			u.LogErrorf("Controller %d of %d Auth or Connection Error, retrying: %v", i+1, len(u.Controllers), err)
 
 			allOK = false
@@ -222,6 +233,15 @@ func (u *InputUnifi) logController(c *Controller) {
 	u.Logf("   => Save Traffic %v", *c.SaveTraffic)
 	u.Logf("   => Save Speed Tests: %v", *c.SaveSpeedTest)
 	u.Logf("   => Skip Device Tags: %v", *c.SkipDeviceTags)
+
+	if len(c.SkipIntegration) > 0 {
+		sanitized := make([]string, len(c.SkipIntegration))
+		for i, v := range c.SkipIntegration {
+			sanitized[i] = sanitizeLogValue(v)
+		}
+
+		u.Logf("   => Skip Integration: %s", strings.Join(sanitized, ", "))
+	}
 }
 
 // warnProtectOnly reports a disable_network controller that can never collect anything.

@@ -80,3 +80,70 @@ Mixing is fine: a Protect-only console is configured as one more `[[unifi.contro
 alongside your normal ones.
 
 See [unpoller/unpoller#1066](https://github.com/unpoller/unpoller/issues/1066).
+
+## Integration/v1 API opt-out
+
+When `api_key` is configured, UnPoller queries the UniFi Network Integration/v1 API
+(Network 9.3.43+) in addition to legacy endpoints. Some view-only API keys do not have
+permission for every Integration/v1 resource (for example, hosted consoles returning
+`403 Forbidden` on `/hotspot/vouchers`, logging an error on every poll).
+
+Use `skip_integration` under `[unifi.defaults]` or on an individual `[[unifi.controller]]`
+to skip specific Integration/v1 collections completely so their endpoints are never
+requested:
+
+```toml
+[unifi.defaults]
+  skip_integration = ["hotspot_vouchers"]
+
+[[unifi.controller]]
+  url              = "https://controller-with-full-key.example.com"
+  api_key          = "full-admin-api-key"
+  # Explicit empty list (or ["none"]) overrides [unifi.defaults] to collect everything.
+  skip_integration = []
+```
+
+Environment variables use the indexed `UP_UNIFI_DEFAULT_SKIP_INTEGRATION_<n>` and
+`UP_UNIFI_CONTROLLER_<idx>_SKIP_INTEGRATION_<n>` names (comma-separated values in a
+single variable are also accepted):
+
+```bash
+UP_UNIFI_DEFAULT_SKIP_INTEGRATION_0=hotspot_vouchers
+UP_UNIFI_DEFAULT_SKIP_INTEGRATION_1=acl_rules
+# Override defaults on controller 0 to collect every Integration/v1 endpoint:
+UP_UNIFI_CONTROLLER_0_SKIP_INTEGRATION_0=none
+```
+
+### Valid `skip_integration` values
+
+Names are matched case-insensitively. Unknown values log an error at startup without
+stopping collection. `"none"` acts as an override placeholder so a controller's
+`["none"]` overrides `[unifi.defaults]`; if `"all"` and `"none"` are combined in the
+same list, `"all"` wins.
+
+| Scope | Value | Integration/v1 collection skipped |
+| --- | --- | --- |
+| Special | `all` | Every Integration/v1 call (including site discovery) |
+| Special | `none` | Skip nothing (explicit override for defaults) |
+| Per-site | `device_stats` | Integration device statistics |
+| Per-site | `wifi_broadcasts` | WiFi SSID broadcasts |
+| Per-site | `firewall_zones` | Firewall zones |
+| Per-site | `acl_rules` | ACL rules |
+| Per-site | `vpn_servers` | VPN servers |
+| Per-site | `site_to_site_tunnels` | Site-to-site VPN tunnels |
+| Per-site | `lags` | Link aggregation groups |
+| Per-site | `mclag_domains` | Multi-chassis LAG domains |
+| Per-site | `switch_stacks` | Switch stacks |
+| Per-site | `dns_policies` | DNS policies |
+| Per-site | `radius_profiles` | RADIUS profiles |
+| Per-site | `traffic_matching_lists` | Traffic matching lists |
+| Per-site | `hotspot_vouchers` | Hotspot vouchers |
+| Global | `dpi_applications` | DPI application catalog |
+| Global | `dpi_categories` | DPI category catalog |
+| Global | `pending_devices` | Devices pending adoption |
+| Global | `countries` | Country geo-filter catalog |
+
+If every per-site collection is skipped, UnPoller also skips the Integration/v1 site
+lookup request.
+
+See [unpoller/unpoller#1129](https://github.com/unpoller/unpoller/issues/1129).

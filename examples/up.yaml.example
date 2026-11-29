@@ -74,6 +74,8 @@ unifi:
     # protect_api_key: "unifiprotectapikey"
     # Set true only on a Protect-only console (UNVR): skips the Network API entirely.
     disable_network: false
+    # Integration/v1 collections to skip (e.g. ["hotspot_vouchers"] for view-only API keys).
+    skip_integration: []
     save_dpi:    false
     save_sites:  true
     hash_pii:    false
@@ -98,6 +100,8 @@ unifi:
       # protect_api_key: "unifiprotectapikey"
       # Set true only on a Protect-only console (UNVR): skips the Network API entirely.
       disable_network: false
+      # Integration/v1 collections to skip (e.g. ["hotspot_vouchers"] for view-only API keys).
+      skip_integration: []
       save_dpi:    false
       save_sites:  true
       hash_pii:    false

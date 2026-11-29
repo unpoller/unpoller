@@ -271,6 +271,19 @@
   ## (https://github.com/unpoller/unpoller/issues/1119).
   skip_device_tags = false
 
+  ## Skip specific Integration/v1 API collections (used when api_key is set).
+  ## Empty by default (all collections enabled). For example, hosted consoles using
+  ## a view-only API key receive 403 on hotspot vouchers; set
+  ## skip_integration = ["hotspot_vouchers"] to skip that request entirely.
+  ## Per-site names: device_stats, wifi_broadcasts, firewall_zones, acl_rules,
+  ##   vpn_servers, site_to_site_tunnels, lags, mclag_domains, switch_stacks,
+  ##   dns_policies, radius_profiles, traffic_matching_lists, hotspot_vouchers.
+  ## Global names: dpi_applications, dpi_categories, pending_devices, countries.
+  ## Special values: "all" skips every Integration/v1 call; "none" (or []) on a
+  ## controller overrides defaults to skip nothing.
+  ## Env: UP_UNIFI_DEFAULT_SKIP_INTEGRATION_0=hotspot_vouchers
+  skip_integration = []
+
   # If your UniFi controller has a valid SSL certificate (like lets encrypt),
   # you can enable this option to validate it. Otherwise, any SSL certificate is
   # valid. If you don't know if you have a valid SSL cert, then you don't have one.
@@ -311,6 +324,7 @@
 #  save_rogue  = false
 #  save_speedtest = true
 #  skip_device_tags = false
+#  skip_integration = []
 #  verify_ssl  = false
 #  ssl_cert_paths = []
 

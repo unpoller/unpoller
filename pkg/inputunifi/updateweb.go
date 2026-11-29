@@ -3,6 +3,7 @@ package inputunifi
 import (
 	"fmt"
 	"log"
+	"slices"
 	"strconv"
 	"time"
 
@@ -76,6 +77,7 @@ func formatControllers(controllers []*Controller) []*Controller {
 			SaveRogue:          c.SaveRogue,
 			SaveSpeedTest:      c.SaveSpeedTest,
 			SkipDeviceTags:     c.SkipDeviceTags,
+			SkipIntegration:    slices.Clone(c.SkipIntegration),
 			SaveEvents:         c.SaveEvents,
 			SaveSyslog:         c.SaveSyslog,
 			SaveProtectLogs:    c.SaveProtectLogs,

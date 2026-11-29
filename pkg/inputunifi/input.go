@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -53,6 +54,7 @@ type Controller struct {
 	SaveRogue               *bool         `json:"save_rogue"                 toml:"save_rogue"                 xml:"save_rogue"                 yaml:"save_rogue"`
 	SaveSpeedTest           *bool         `json:"save_speedtest"             toml:"save_speedtest"             xml:"save_speedtest"             yaml:"save_speedtest"`
 	SkipDeviceTags          *bool         `json:"skip_device_tags"           toml:"skip_device_tags"           xml:"skip_device_tags"           yaml:"skip_device_tags"`
+	SkipIntegration         []string      `json:"skip_integration"           toml:"skip_integration"           xml:"skip_integration"           yaml:"skip_integration"`
 	HashPII                 *bool         `json:"hash_pii"                   toml:"hash_pii"                   xml:"hash_pii"                   yaml:"hash_pii"`
 	DropPII                 *bool         `json:"drop_pii"                   toml:"drop_pii"                   xml:"drop_pii"                   yaml:"drop_pii"`
 	SaveSites               *bool         `json:"save_sites"                 toml:"save_sites"                 xml:"save_sites"                 yaml:"save_sites"`
@@ -68,6 +70,21 @@ type Controller struct {
 	ConsoleID               string        `json:"console_id,omitempty"       toml:"console_id,omitempty"       xml:"console_id,omitempty"       yaml:"console_id,omitempty"`
 	Unifi                   *unifi.Unifi  `json:"-"                          toml:"-"                          xml:"-"                          yaml:"-"`
 	ID                      string        `json:"id,omitempty"` // this is an output, not an input.
+	skipMask                integrationSkipMask
+	skipMaskSet             bool
+}
+
+func (c *Controller) syncSkipMask() {
+	c.skipMask = parseSkipIntegrationMask(c.SkipIntegration)
+	c.skipMaskSet = true
+}
+
+func (c *Controller) effectiveSkipMask() integrationSkipMask {
+	if c.skipMaskSet {
+		return c.skipMask
+	}
+
+	return parseSkipIntegrationMask(c.SkipIntegration)
 }
 
 // Config contains our configuration data.
@@ -449,6 +466,8 @@ func (u *InputUnifi) setDefaults(c *Controller) { //nolint:cyclop
 	if c.Timeout.Duration == 0 {
 		c.Timeout.Duration = defaultTimeout
 	}
+
+	c.syncSkipMask()
 }
 
 // setControllerDefaults sets defaults for the for controllers.
@@ -497,6 +516,12 @@ func (u *InputUnifi) setControllerDefaults(c *Controller) *Controller { //nolint
 
 	if c.SkipDeviceTags == nil {
 		c.SkipDeviceTags = u.Default.SkipDeviceTags
+	}
+
+	// Only inherit defaults when the controller omitted skip_integration (nil).
+	// An explicit empty list ([]) or ["none"] overrides defaults to skip nothing.
+	if c.SkipIntegration == nil && len(u.Default.SkipIntegration) > 0 {
+		c.SkipIntegration = slices.Clone(u.Default.SkipIntegration)
 	}
 
 	if c.SaveEvents == nil {
@@ -599,6 +624,8 @@ func (u *InputUnifi) setControllerDefaults(c *Controller) *Controller { //nolint
 	if c.Timeout.Duration == 0 {
 		c.Timeout = u.Default.Timeout
 	}
+
+	c.syncSkipMask()
 
 	return c
 }
