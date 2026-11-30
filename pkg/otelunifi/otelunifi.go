@@ -5,7 +5,9 @@ package otelunifi
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"go.opentelemetry.io/otel"
@@ -253,9 +255,18 @@ func (u *OtelOutput) buildExporter(ctx context.Context) (sdkmetric.Exporter, err
 		return exp, nil
 
 	default: // http
+		endpoint, path, insecure := u.URL, "", true
+		if parsed, err := url.Parse(u.URL); err == nil && parsed.Host != "" {
+			endpoint, path, insecure = parsed.Host, strings.TrimSuffix(parsed.Path, "/"), parsed.Scheme != "https"
+		}
+
 		opts := []otlpmetrichttp.Option{
-			otlpmetrichttp.WithEndpoint(u.URL),
-			otlpmetrichttp.WithInsecure(),
+			otlpmetrichttp.WithEndpoint(endpoint),
+			otlpmetrichttp.WithURLPath(path + "/v1/metrics"),
+		}
+
+		if insecure {
+			opts = append(opts, otlpmetrichttp.WithInsecure())
 		}
 
 		if u.APIKey != "" {
