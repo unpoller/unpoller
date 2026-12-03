@@ -235,9 +235,10 @@
   protect_thumbnails = false
 
   # Enable collection of UniFi Protect device metrics (sensors, cameras, lights,
-  # bridges, link stations, NVR) via the Protect Integration API. Requires
-  # protect_api_key (or api_key, above) and a Protect console reachable from
-  # this controller.
+  # bridges, link stations, NVR) via the Protect Integration API. Authenticates
+  # with protect_api_key, api_key (above), or the user/pass session. A session
+  # sees only the devices that the user's Protect role allows. A Protect-only
+  # console (disable_network, below) still requires protect_api_key.
   save_protect_devices = false
 
   # Set this on a Protect-only console -- a UNVR or UNVR Pro, which runs UniFi Protect
