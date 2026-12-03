@@ -136,8 +136,9 @@ func (u *InputUnifi) pollController(c *Controller) (*poller.Metrics, error) {
 		}
 	}
 
-	// Protect Integration API — opt-in, requires protect_api_key (or api_key as a fallback).
-	if c.SaveProtectDevices != nil && *c.SaveProtectDevices && (c.ProtectAPIKey != "" || c.APIKey != "") {
+	// Protect Integration API: opt-in. It accepts protect_api_key, api_key, or the login session,
+	// so a local account with a Protect view-only role needs no Owner-minted key. See unpoller/unpoller#1164.
+	if c.SaveProtectDevices != nil && *c.SaveProtectDevices {
 		u.collectProtect(c, m)
 	}
 
@@ -695,15 +696,15 @@ func (u *InputUnifi) collectIntegrationV1(c *Controller, sites []*unifi.Site, m 
 }
 
 // collectProtect collects UniFi Protect device metrics via the Protect Integration API.
-// Only called when SaveProtectDevices is enabled and a protect_api_key (or api_key fallback) is
-// configured. ErrEndpointNotFound is expected when Protect is not installed on the controller.
+// Only called when SaveProtectDevices is enabled. ErrEndpointNotFound is expected when Protect
+// is not installed on the controller.
 func (u *InputUnifi) collectProtect(c *Controller, m *Metrics) {
 	info, err := c.Unifi.GetProtectMetaInfo()
 	if err != nil {
 		if errors.Is(err, unifi.ErrEndpointNotFound) {
 			u.LogDebugf("unifi.GetProtectMetaInfo(%s): Protect not installed (404), disable save_protect_devices", c.URL)
 		} else {
-			u.Logf("unifi.GetProtectMetaInfo(%s): %v (check protect_api_key; skipping Protect collection)", c.URL, err)
+			u.Logf("unifi.GetProtectMetaInfo(%s): %v (check protect_api_key, or the user's Protect role; skipping Protect collection)", c.URL, err)
 		}
 
 		return
@@ -711,7 +712,7 @@ func (u *InputUnifi) collectProtect(c *Controller, m *Metrics) {
 
 	devices, err := c.Unifi.GetProtectDevices()
 	if err != nil {
-		u.Logf("unifi.GetProtectDevices(%s): %v (check protect_api_key; skipping Protect collection)", c.URL, err)
+		u.Logf("unifi.GetProtectDevices(%s): %v (check protect_api_key, or the user's Protect role; skipping Protect collection)", c.URL, err)
 
 		return
 	}

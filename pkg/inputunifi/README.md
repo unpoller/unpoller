@@ -71,6 +71,11 @@ A console that runs *both* applications (a UDM, UCG, or a UniFi OS Server with P
 installed) should leave `disable_network` at its default of `false` and simply set
 `save_protect_devices = true`. This flag is only for consoles with no Network application.
 
+On such a console `protect_api_key` is optional. Without a key, UnPoller reads Protect
+devices with the `user`/`pass` session. Only the Owner can create a Protect API key, and the
+key has the Owner's full rights. A local account with a custom role can be limited to
+"View Only", or to selected Protect devices. UnPoller then sees only those devices.
+
 Mixing is fine: a Protect-only console is configured as one more `[[unifi.controller]]`
 alongside your normal ones.
 
