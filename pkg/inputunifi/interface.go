@@ -394,7 +394,7 @@ func (u *InputUnifi) Metrics(filter *poller.Filter) (*poller.Metrics, error) {
 // RawMetrics returns API output from the first configured UniFi controller.
 // Adjust filter.Unit to pull from a controller other than the first.
 func (u *InputUnifi) RawMetrics(filter *poller.Filter) ([]byte, error) {
-	if l := len(u.Controllers); filter.Unit >= l {
+	if l := len(u.Controllers); filter.Unit < 0 || filter.Unit >= l {
 		return nil, fmt.Errorf("%d controller(s) configured, '%d': %w", l, filter.Unit, ErrControllerNumNotFound)
 	}
 
