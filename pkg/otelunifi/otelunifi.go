@@ -236,9 +236,19 @@ func (u *OtelOutput) setupProvider() error {
 func (u *OtelOutput) buildExporter(ctx context.Context) (sdkmetric.Exporter, error) {
 	switch u.Protocol {
 	case protoGRPC:
+		// Like the HTTP exporter, accept a URL with a scheme: the gRPC exporter wants a
+		// bare host:port, and https means TLS.
+		endpoint, insecure := u.URL, true
+		if parsed, err := url.Parse(u.URL); err == nil && parsed.Host != "" {
+			endpoint, insecure = parsed.Host, parsed.Scheme != "https"
+		}
+
 		opts := []otlpmetricgrpc.Option{
-			otlpmetricgrpc.WithEndpoint(u.URL),
-			otlpmetricgrpc.WithInsecure(),
+			otlpmetricgrpc.WithEndpoint(endpoint),
+		}
+
+		if insecure {
+			opts = append(opts, otlpmetricgrpc.WithInsecure())
 		}
 
 		if u.APIKey != "" {
