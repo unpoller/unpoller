@@ -23,7 +23,7 @@ require (
 	go.opentelemetry.io/otel/metric v1.48.0
 	go.opentelemetry.io/otel/sdk v1.48.0
 	go.opentelemetry.io/otel/sdk/metric v1.48.0
-	golang.org/x/crypto v0.59.0
+	golang.org/x/crypto v0.60.0
 	golang.org/x/sync v0.25.0
 	golang.org/x/term v0.48.0
 	golift.io/cnfg v0.5.0
