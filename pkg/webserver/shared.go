@@ -125,7 +125,11 @@ func (w *ResponseWriter) Write(b []byte) (int, error) {
 	size, err := w.Writer.Write(b)
 	w.Size += size
 
-	return size, fmt.Errorf("writing response: %w", err)
+	if err != nil {
+		return size, fmt.Errorf("writing response: %w", err)
+	}
+
+	return size, nil
 }
 
 // WriteHeader sends an http StatusCode to a client. Satisfies http.ResponseWriter interface.
