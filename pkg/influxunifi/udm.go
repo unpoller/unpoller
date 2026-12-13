@@ -150,7 +150,10 @@ func (u *InfluxUnifi) batchUDM(r report, s *unifi.UDM) { // nolint: funlen
 	r.send(&metric{Table: "usw", Tags: tags, Fields: fields})
 	u.batchPortTable(r, tags, s.PortTable) // udm has a usw in it.
 
-	if s.Stat.Ap == nil {
+	// Built-in WiFi (UDR7 and similar). On UniFi Network 11 the controller no longer sends stat.ap, but the
+	// radio and VAP tables are still top-level fields, so gate on those tables, as the Prometheus output does.
+	// processUAPstats returns no stat_ fields when stat.ap is absent.
+	if s.VapTable == nil || s.RadioTable == nil || s.RadioTableStats == nil {
 		return // we're done now. the following code process UDM (non-pro) UAP data.
 	}
 
