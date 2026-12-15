@@ -1,6 +1,6 @@
 module github.com/unpoller/unpoller
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/DataDog/datadog-go/v5 v5.9.1
