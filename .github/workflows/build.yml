@@ -53,5 +53,5 @@ jobs:
         with:
           # Pin the minor. The action installs the latest patch of that minor.
           # v2.13 cannot type-check Go 1.27 export data, so stay on a current v2.
-          version: v2.15
+          version: v2.16
           skip-cache: true
