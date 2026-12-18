@@ -1,6 +1,9 @@
 package promunifi
 
 import (
+	"math"
+	"strconv"
+
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/unpoller/unifi/v6"
 )
@@ -26,7 +29,7 @@ type topology struct {
 
 func descTopology(ns string) *topology {
 	siteLabels := []string{"site_name", "source"}
-	linkLabels := []string{"uplink_mac", "downlink_mac", "link_type", "site_name", "source"}
+	linkLabels := []string{"uplink_mac", "uplink_port", "downlink_mac", "downlink_port", "link_type", "site_name", "source"}
 	bandLabels := []string{"band", "site_name", "source"}
 
 	nd := prometheus.NewDesc
@@ -59,7 +62,7 @@ func (u *promUnifi) exportTopology(r report, t *unifi.Topology) {
 		wired         int
 		wireless      int
 		fullDuplex    int
-		bandCounts    = make(map[string]int)
+		bandCounts    map[string]int
 		unknownSwitch float64
 	)
 
@@ -78,7 +81,6 @@ func (u *promUnifi) exportTopology(r report, t *unifi.Topology) {
 
 	for i := range t.Edges {
 		e := &t.Edges[i]
-		linkLabels := []string{e.UplinkMac, e.DownlinkMac, e.Type, t.SiteName, t.SourceName}
 
 		switch e.Type {
 		case "WIRED":
@@ -89,17 +91,21 @@ func (u *promUnifi) exportTopology(r report, t *unifi.Topology) {
 			}
 
 			if e.RateMbps.Val > 0 {
-				r.send([]*metric{{u.Topology.LinkRateMbps, gauge, e.RateMbps.Val, linkLabels}})
+				r.send([]*metric{{u.Topology.LinkRateMbps, gauge, e.RateMbps.Val, topologyLinkLabels(e, t.SiteName, t.SourceName)}})
 			}
 		case "WIRELESS":
 			wireless++
 
 			if e.RadioBand != "" {
+				if bandCounts == nil {
+					bandCounts = make(map[string]int)
+				}
+
 				bandCounts[e.RadioBand]++
 			}
 
 			if e.ExperienceScore.Val > 0 {
-				r.send([]*metric{{u.Topology.LinkExperienceScore, gauge, e.ExperienceScore.Val, linkLabels}})
+				r.send([]*metric{{u.Topology.LinkExperienceScore, gauge, e.ExperienceScore.Val, topologyLinkLabels(e, t.SiteName, t.SourceName)}})
 			}
 		}
 	}
@@ -118,4 +124,24 @@ func (u *promUnifi) exportTopology(r report, t *unifi.Topology) {
 	for band, count := range bandCounts {
 		r.send([]*metric{{u.Topology.ConnectionsByBand, gauge, float64(count), []string{band, t.SiteName, t.SourceName}}})
 	}
+}
+
+func topologyLinkLabels(e *unifi.TopologyEdge, siteName, sourceName string) []string {
+	return []string{
+		e.UplinkMac,
+		topologyPort(e.UplinkPortNumber),
+		e.DownlinkMac,
+		topologyPort(e.DownlinkPortNumber),
+		e.Type,
+		siteName,
+		sourceName,
+	}
+}
+
+func topologyPort(p unifi.FlexInt) string {
+	if math.IsNaN(p.Val) || math.IsInf(p.Val, 0) || p.Val < 1 || p.Val > math.MaxInt32 || math.Trunc(p.Val) != p.Val {
+		return ""
+	}
+
+	return strconv.Itoa(int(p.Val))
 }
