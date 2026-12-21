@@ -143,6 +143,9 @@
   # your prometheus.yml config. Prometheus then sends the controller URL to
   # Unpoller when it performs the scrape. This is useful if you have many,
   # or changing controllers. See wiki for more.
+  # WARNING: When this is true, anyone who can reach the prometheus port can pick the
+  # URL that the default credentials below are sent to. Never expose that port to an
+  # untrusted network. Limit access with a firewall, or with web_config_file (above).
   dynamic = false
 
 # The following section contains the default credentials/configuration for any
