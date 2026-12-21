@@ -139,6 +139,8 @@ github.com/unpoller/unifi/v6 v6.6.5 h1:/2nnNStW8dC9Whyp3HehyOxk/DGSlKD8E99ChsXal
 github.com/unpoller/unifi/v6 v6.6.5/go.mod h1:ldXuTiCMKrG9pwHwWlanYtwWH6HGUlP4IHzp9JctUrc=
 github.com/unpoller/unifi/v6 v6.6.6 h1:a5XLH63OhUqupvbMOMy5zK2jFl6TFwi/wFIcVBASxDA=
 github.com/unpoller/unifi/v6 v6.6.6/go.mod h1:ldXuTiCMKrG9pwHwWlanYtwWH6HGUlP4IHzp9JctUrc=
+github.com/unpoller/unifi/v6 v6.6.7 h1:RWHQvjWncCqIpGVFr3jmzsF/oYJ3sx1bwy+1rjhtsuY=
+github.com/unpoller/unifi/v6 v6.6.7/go.mod h1:ldXuTiCMKrG9pwHwWlanYtwWH6HGUlP4IHzp9JctUrc=
 github.com/yuin/goldmark v1.3.5/go.mod h1:mwnBkeHKe2W/ZEtQ+71ViKU8L12m81fl3OWwC1Zlc8k=
 github.com/zeebo/assert v1.3.0 h1:g7C04CbJuIDKNPFHmsk4hwZDO5O+kntRxzaUoNXj+IQ=
 github.com/zeebo/assert v1.3.0/go.mod h1:Pq9JiuJQpG8JLJdtkwrJESF0Foym2/D9XMU5ciN/wJ0=
