@@ -280,6 +280,31 @@ func TestProtectOnlyWarnsWithoutAPIKey(t *testing.T) {
 	assert.Contains(t, logger.errors(), "no protect_api_key")
 }
 
+// With dynamic on, whoever can reach /scrape picks where the default credentials go, so that
+// must be called out at startup. It must stay quiet when dynamic is off, which is the default.
+func TestDynamicWarnsAtStartup(t *testing.T) {
+	t.Parallel()
+
+	for _, dynamic := range []bool{true, false} {
+		t.Run(fmt.Sprintf("dynamic=%v", dynamic), func(t *testing.T) {
+			t.Parallel()
+
+			srv := (&unvr{}).start(t)
+
+			logger := &captureLogger{}
+			u := newProtectOnlyInput(srv.URL)
+			u.Dynamic = dynamic
+			require.NoError(t, u.Initialize(logger))
+
+			if dynamic {
+				assert.Contains(t, logger.errors(), "dynamic is enabled")
+			} else {
+				assert.NotContains(t, logger.errors(), "dynamic is enabled")
+			}
+		})
+	}
+}
+
 // A key-only config is what an operator actually writes for a UNVR, and setDefaults fills the
 // unset user with "unifipoller". Sending that placeholder made the console answer 403 and
 // killed the controller outright, so the credentials must not be sent when no session can be

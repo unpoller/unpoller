@@ -88,6 +88,8 @@ func (u *InputUnifi) Initialize(l poller.Logger) error {
 		u.warnSkipIntegration(&u.Default)
 	}
 
+	u.warnDynamic()
+
 	for i, c := range u.Controllers {
 		u.warnProtectOnly(u.setControllerDefaults(c))
 		u.warnSkipIntegration(c)
@@ -242,6 +244,16 @@ func (u *InputUnifi) logController(c *Controller) {
 
 		u.Logf("   => Skip Integration: %s", strings.Join(sanitized, ", "))
 	}
+}
+
+// warnDynamic reports that the default credentials go to whatever URL a scrape asks for.
+func (u *InputUnifi) warnDynamic() {
+	if !u.Dynamic {
+		return
+	}
+
+	u.LogErrorf("dynamic is enabled: anyone who can reach the Prometheus /scrape endpoint can choose the URL " +
+		"that the [unifi.defaults] credentials are sent to. Do not expose it to an untrusted network")
 }
 
 // warnProtectOnly reports a disable_network controller that can never collect anything.
