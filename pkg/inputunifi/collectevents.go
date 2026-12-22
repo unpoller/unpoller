@@ -27,11 +27,10 @@ func (u *InputUnifi) collectControllerEvents(c *Controller) ([]any, error) {
 	type caller func([]any, []*unifi.Site, *Controller) ([]any, error)
 
 	var (
-		logs    = []any{}
-		newLogs []any
-		sites   []*unifi.Site
-		err     error
-		calls   = []caller{u.collectIDs, u.collectAnomalies, u.collectAlarms, u.collectEvents, u.collectSyslog, u.collectProtectLogs}
+		logs  = []any{}
+		sites []*unifi.Site
+		err   error
+		calls = []caller{u.collectIDs, u.collectAnomalies, u.collectAlarms, u.collectEvents, u.collectSyslog, u.collectProtectLogs}
 	)
 
 	// A Protect-only console (UNVR) has no sites and no Network application, so every
@@ -46,8 +45,10 @@ func (u *InputUnifi) collectControllerEvents(c *Controller) ([]any, error) {
 		}
 	}
 
+	// Every collector is handed the entries gathered so far and returns them plus its own,
+	// so its result replaces logs. Appending it to logs would repeat everything collected before it.
 	for _, call := range calls {
-		if newLogs, err = call(logs, sites, c); err != nil {
+		if logs, err = call(logs, sites, c); err != nil {
 			if c.Remote && (errors.Is(err, unifi.ErrInvalidStatusCode) || errors.Is(err, unifi.ErrEndpointNotFound)) {
 				// The remote API (api.ui.com) does not support all event endpoints.
 				// ErrInvalidStatusCode is retained for backward compatibility: before
@@ -64,8 +65,6 @@ func (u *InputUnifi) collectControllerEvents(c *Controller) ([]any, error) {
 
 			return logs, err
 		}
-
-		logs = append(logs, newLogs...)
 	}
 
 	return logs, nil
