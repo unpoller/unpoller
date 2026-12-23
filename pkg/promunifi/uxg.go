@@ -45,6 +45,7 @@ func (u *promUnifi) exportUXG(r report, d *unifi.UXG) {
 		r.send([]*metric{
 			{u.Device.Info, gauge, 1.0, append(baseLabels, infoLabels...)},
 			{u.Device.Uptime, gauge, d.Uptime, labels},
+			{u.Device.Upgradeable, gauge, d.Upgradable.Val, labels},
 		})
 
 		for _, t := range d.Temperatures {
