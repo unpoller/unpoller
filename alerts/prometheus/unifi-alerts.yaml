@@ -136,7 +136,7 @@ groups:
           description: "{{ $value }} device(s) pending adoption (subsystem: {{ $labels.subsystem }})"
 
       - alert: UnifiSiteWANDrops
-        expr: increase(unpoller_site_intenet_drops_total[1h]) > 0
+        expr: increase(unpoller_site_internet_drops_total[1h]) > 0
         for: 5m
         labels:
           severity: warning

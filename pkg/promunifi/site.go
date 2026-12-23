@@ -21,6 +21,7 @@ type site struct {
 	NumSta                *prometheus.Desc
 	Latency               *prometheus.Desc
 	Drops                 *prometheus.Desc
+	DropsMisspelled       *prometheus.Desc
 	Uptime                *prometheus.Desc
 	XputUp                *prometheus.Desc
 	XputDown              *prometheus.Desc
@@ -59,7 +60,8 @@ func descSite(ns string) *site {
 		NumSta:                nd(ns+"stations", "Station Count", labels, nil),
 		Latency:               nd(ns+"latency_seconds", "Latency", labels, nil),
 		Uptime:                nd(ns+"uptime_seconds", "Uptime", labels, nil),
-		Drops:                 nd(ns+"intenet_drops_total", "Internet (WAN) Disconnections", labels, nil),
+		Drops:                 nd(ns+"internet_drops_total", "Internet (WAN) Disconnections", labels, nil),
+		DropsMisspelled:       nd(ns+"intenet_drops_total", "Deprecated: use "+ns+"internet_drops_total", labels, nil),
 		XputUp:                nd(ns+"xput_up_rate", "Speedtest Upload", labels, nil),
 		XputDown:              nd(ns+"xput_down_rate", "Speedtest Download", labels, nil),
 		SpeedtestPing:         nd(ns+"speedtest_ping", "Speedtest Ping", labels, nil),
@@ -111,6 +113,7 @@ func (u *promUnifi) exportSite(r report, s *unifi.Site) {
 				{u.Site.XputDown, gauge, h.XputDown, labels},
 				{u.Site.SpeedtestPing, gauge, h.SpeedtestPing, labels},
 				{u.Site.Drops, counter, h.Drops, labels},
+				{u.Site.DropsMisspelled, counter, h.Drops, labels},
 			})
 		case "wlan":
 			r.send([]*metric{
