@@ -258,6 +258,27 @@ func TestExportUXGWANHealth(t *testing.T) {
 	assert.Len(t, seriesByLabels(t, r.sent, "unpoller_device_wan_latency_seconds"), 1)
 }
 
+func TestExportUXGUpgradable(t *testing.T) {
+	t.Parallel()
+
+	for upgradable, want := range map[string]float64{"true": 1, "false": 0} {
+		raw := `{"adopted": true, "type": "uxg", "name": "Gateway", "upgradable": ` + upgradable + `}`
+
+		var uxg unifi.UXG
+
+		require.NoError(t, json.Unmarshal([]byte(raw), &uxg))
+
+		uxg.SiteName = "Default"
+		uxg.SourceName = "https://uxg.example"
+
+		r := &fakeReport{}
+		testGatewayProm().exportUXG(r, &uxg)
+
+		assert.Equal(t, map[string]float64{"uxg,Default,Gateway,https://uxg.example,": want},
+			seriesByLabels(t, r.sent, "unpoller_device_upgradable"))
+	}
+}
+
 // A USG reports neither WAN latency nor availability; don't export them as zero.
 func TestExportWANPortsWithoutHealthFields(t *testing.T) {
 	t.Parallel()
@@ -309,7 +330,7 @@ func seriesByLabels(t *testing.T, sent []*metric, name string) map[string]float6
 
 func testGatewayProm() *promUnifi {
 	return &promUnifi{
-		Device: descDevice("unpoller_"),
+		Device: descDevice("unpoller_device_"),
 		USG:    descUSG("unpoller_device_"),
 	}
 }
