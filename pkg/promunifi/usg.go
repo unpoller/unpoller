@@ -125,7 +125,7 @@ func (u *promUnifi) exportUSG(r report, d *unifi.USG) {
 		u.exportWANPorts(r, labels, d.Wan1, d.Wan2)
 		u.exportBYTstats(r, labels, d.TxBytes, d.RxBytes)
 		u.exportSYSstats(r, labels, d.SysStats, d.SystemStats)
-		u.exportUSGstats(r, labels, d.Stat.Gw, d.SpeedtestStatus, d.Uplink)
+		u.exportUSGstats(r, labels, d.Stat.Gw, d.NetworkTable, d.SpeedtestStatus, d.Uplink)
 		u.exportSTAcount(r, labels, d.UserNumSta, d.GuestNumSta, d.NumDesktop, d.NumMobile, d.NumHandheld)
 		r.send([]*metric{
 			{u.Device.Info, gauge, 1.0, append(baseLabels, infoLabels...)},
@@ -155,7 +155,9 @@ func (u *promUnifi) exportDeviceUplink(r report, labels []string, ul unifi.Uplin
 }
 
 // Gateway Stats.
-func (u *promUnifi) exportUSGstats(r report, labels []string, gw *unifi.Gw, st unifi.SpeedtestStatus, ul unifi.Uplink) {
+func (u *promUnifi) exportUSGstats(
+	r report, labels []string, gw *unifi.Gw, nt unifi.NetworkTable, st unifi.SpeedtestStatus, ul unifi.Uplink,
+) {
 	var sourceInterface string
 
 	if st.SourceInterface != "" {
@@ -180,11 +182,14 @@ func (u *promUnifi) exportUSGstats(r report, labels []string, gw *unifi.Gw, st u
 		{u.USG.XputUpload, gauge, st.XputUpload, labelWan},
 	})
 
+	labelLan := []string{"lan", labels[1], labels[2], labels[3], labels[4]}
+
 	if gw == nil {
+		// Network 11 omits stat.gw, but the device still reports counters per network.
+		u.exportLANnetworks(r, labelLan, nt)
+
 		return
 	}
-
-	labelLan := []string{"lan", labels[1], labels[2], labels[3], labels[4]}
 
 	r.send([]*metric{
 		{u.USG.LanRxPackets, counter, gw.LanRxPackets, labelLan},
@@ -192,6 +197,49 @@ func (u *promUnifi) exportUSGstats(r report, labels []string, gw *unifi.Gw, st u
 		{u.USG.LanTxPackets, counter, gw.LanTxPackets, labelLan},
 		{u.USG.LanTxBytes, counter, gw.LanTxBytes, labelLan},
 		{u.USG.LanRxDropped, counter, gw.LanRxDropped, labelLan},
+	})
+}
+
+// isLANNetwork reports whether a network_table purpose is a routed LAN or guest network of the gateway.
+// WAN, VPN ("site-vpn", "remote-user-vpn") and layer-2-only ("vlan-only") entries are not.
+func isLANNetwork(purpose string) bool {
+	return purpose == "corporate" || purpose == "guest"
+}
+
+// exportLANnetworks exports the lan_* counters as the sum over the LAN networks in the device's network_table.
+// It is the source for gateways whose controller no longer sends stat.gw (Network 11). Receive and transmit are
+// from the gateway's side: receive is traffic arriving from the network's clients, the same as the kernel's RX
+// counter on the network's interface. A packet routed between two LAN networks counts as receive on the first and
+// transmit on the second. The controller sends no drop counters in network_table, so lan_receive_dropped_total
+// is not exported here.
+func (u *promUnifi) exportLANnetworks(r report, labelLan []string, nt unifi.NetworkTable) {
+	var (
+		rxBytes, txBytes, rxPackets, txPackets float64
+		found                                  bool
+	)
+
+	for _, n := range nt {
+		// Skip entries that report no counters.
+		if !isLANNetwork(n.Purpose) || n.RxBytes.Txt == "" {
+			continue
+		}
+
+		found = true
+		rxBytes += n.RxBytes.Val
+		txBytes += n.TxBytes.Val
+		rxPackets += n.RxPackets.Val
+		txPackets += n.TxPackets.Val
+	}
+
+	if !found {
+		return
+	}
+
+	r.send([]*metric{
+		{u.USG.LanRxPackets, counter, rxPackets, labelLan},
+		{u.USG.LanRxBytes, counter, rxBytes, labelLan},
+		{u.USG.LanTxPackets, counter, txPackets, labelLan},
+		{u.USG.LanTxBytes, counter, txBytes, labelLan},
 	})
 }
 
