@@ -105,7 +105,7 @@ func (u *promUnifi) exportUDM(r report, d *unifi.UDM) {
 		// Gateway Data
 		u.exportWANPorts(r, append(labels, tag), d.Wan1, d.Wan2)
 		u.exportWANHealth(r, append(labels, tag), d.UptimeStats, d.LastWanStatus)
-		u.exportUSGstats(r, append(labels, tag), d.Stat.Gw, d.SpeedtestStatus, d.Uplink)
+		u.exportUSGstats(r, append(labels, tag), d.Stat.Gw, d.NetworkTable, d.SpeedtestStatus, d.Uplink)
 		// Dream Machine System Data.
 		r.send([]*metric{
 			{u.Device.Info, gauge, 1.0, append(labels, infoLabels...)},

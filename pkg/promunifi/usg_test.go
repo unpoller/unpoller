@@ -89,7 +89,7 @@ func TestExportUSGstatsWithoutStatKeepsUplinkAndSpeedtest(t *testing.T) {
 	a.Equal(41.0, upload.value)
 
 	_, hasLAN := got["unpoller_device_lan_receive_bytes_total"]
-	a.False(hasLAN, "LAN counters come from stat.gw and stay absent")
+	a.False(hasLAN, "without stat.gw or a network_table there is nothing to export")
 }
 
 func TestExportUSGstatsKeepsLANWhenStatPresent(t *testing.T) {
@@ -99,7 +99,7 @@ func TestExportUSGstatsKeepsLANWhenStatPresent(t *testing.T) {
 	labels := []string{"usg", "Default", "Gateway", "ctrl", ""}
 	gw := &unifi.Gw{LanRxBytes: unifi.FlexInt{Val: 12345}}
 
-	testGatewayProm().exportUSGstats(r, labels, gw, unifi.SpeedtestStatus{}, unifi.Uplink{})
+	testGatewayProm().exportUSGstats(r, labels, gw, nil, unifi.SpeedtestStatus{}, unifi.Uplink{})
 
 	got := metricsByName(t, r.sent)
 	lan, ok := got["unpoller_device_lan_receive_bytes_total"]
@@ -313,6 +313,148 @@ func TestExportUptimeMonitorsWithoutAvailability(t *testing.T) {
 	a.Empty(seriesByLabels(t, r.sent, "unpoller_device_wan_monitor_latency_average_seconds"))
 }
 
+// Modelled on a UDM Pro payload (6.0.19, Network 11.1.65) without stat: network_table still carries
+// per-network counters, and the site-vpn entries have none. The guest, remote-user-vpn, vlan-only, wan and
+// counter-less entries are added to exercise the filter: only corporate and guest counters may reach the sums.
+const network11NetworkTableJSON = `{
+	"adopted": true,
+	"type": "udm",
+	"model": "UDMPRO",
+	"name": "Gateway",
+	"network_table": [
+		{"name": "Default", "purpose": "corporate", "networkgroup": "LAN",
+		 "rx_bytes": 1000, "tx_bytes": 400, "rx_packets": 10, "tx_packets": 4},
+		{"name": "IoT", "purpose": "corporate", "networkgroup": "LAN", "vlan_enabled": true,
+		 "rx_bytes": 200, "tx_bytes": 50, "rx_packets": 2, "tx_packets": 1},
+		{"name": "Guests", "purpose": "guest", "networkgroup": "LAN", "is_guest": true,
+		 "rx_bytes": 30, "tx_bytes": 20, "rx_packets": 3, "tx_packets": 2},
+		{"name": "Spare", "purpose": "corporate", "networkgroup": "LAN"},
+		{"name": "Office tunnel", "purpose": "site-vpn"},
+		{"name": "Remote users", "purpose": "remote-user-vpn", "rx_bytes": 7000, "tx_bytes": 7000, "rx_packets": 70, "tx_packets": 70},
+		{"name": "Trunk only", "purpose": "vlan-only", "rx_bytes": 8000, "tx_bytes": 8000, "rx_packets": 80, "tx_packets": 80},
+		{"name": "Internet", "purpose": "wan", "rx_bytes": 9000, "tx_bytes": 9000, "rx_packets": 90, "tx_packets": 90}
+	]
+}`
+
+func TestExportLANFromNetworkTableWithoutStat(t *testing.T) {
+	t.Parallel()
+
+	var udm unifi.UDM
+
+	require.NoError(t, json.Unmarshal([]byte(network11NetworkTableJSON), &udm))
+	require.Nil(t, udm.Stat.Gw, "Network 11 omits stat.gw")
+
+	udm.SiteName = "Default"
+	udm.SourceName = "https://udm.example"
+
+	r := &fakeReport{}
+	testGatewayProm().exportUDM(r, &udm)
+
+	const lan = "lan,Default,Gateway,https://udm.example,"
+
+	a := assert.New(t)
+	a.Equal(map[string]float64{lan: 1230}, seriesByLabels(t, r.sent, "unpoller_device_lan_receive_bytes_total"))
+	a.Equal(map[string]float64{lan: 470}, seriesByLabels(t, r.sent, "unpoller_device_lan_transmit_bytes_total"))
+	a.Equal(map[string]float64{lan: 15}, seriesByLabels(t, r.sent, "unpoller_device_lan_receive_packets_total"))
+	a.Equal(map[string]float64{lan: 7}, seriesByLabels(t, r.sent, "unpoller_device_lan_transmit_packets_total"))
+	a.Empty(seriesByLabels(t, r.sent, "unpoller_device_lan_receive_dropped_total"),
+		"network_table has no drop counters; do not export a made-up 0")
+}
+
+func TestExportLANFromNetworkTableForUSGAndUXG(t *testing.T) {
+	t.Parallel()
+
+	const lan = "lan,Default,Gateway,https://gw.example,"
+
+	usgRaw := strings.Replace(network11NetworkTableJSON, `"type": "udm"`, `"type": "usg"`, 1)
+	uxgRaw := strings.Replace(network11NetworkTableJSON, `"type": "udm"`, `"type": "uxg"`, 1)
+
+	var usg unifi.USG
+
+	require.NoError(t, json.Unmarshal([]byte(usgRaw), &usg))
+
+	usg.SiteName = "Default"
+	usg.SourceName = "https://gw.example"
+
+	usgReport := &fakeReport{}
+	testGatewayProm().exportUSG(usgReport, &usg)
+
+	var uxg unifi.UXG
+
+	require.NoError(t, json.Unmarshal([]byte(uxgRaw), &uxg))
+
+	uxg.SiteName = "Default"
+	uxg.SourceName = "https://gw.example"
+
+	uxgReport := &fakeReport{}
+	testGatewayProm().exportUXG(uxgReport, &uxg)
+
+	for name, sent := range map[string][]*metric{"usg": usgReport.sent, "uxg": uxgReport.sent} {
+		assert.Equal(t, map[string]float64{lan: 1230},
+			seriesByLabels(t, sent, "unpoller_device_lan_receive_bytes_total"), name)
+		assert.Equal(t, map[string]float64{lan: 470},
+			seriesByLabels(t, sent, "unpoller_device_lan_transmit_bytes_total"), name)
+	}
+}
+
+func TestExportUSGstatsPrefersStatGwOverNetworkTable(t *testing.T) {
+	t.Parallel()
+
+	var udm unifi.UDM
+
+	require.NoError(t, json.Unmarshal([]byte(network11NetworkTableJSON), &udm))
+
+	r := &fakeReport{}
+	labels := []string{"udm", "Default", "Gateway", "ctrl", ""}
+	gw := &unifi.Gw{LanRxBytes: unifi.FlexInt{Val: 12345}, LanRxDropped: unifi.FlexInt{Val: 3}}
+
+	testGatewayProm().exportUSGstats(r, labels, gw, udm.NetworkTable, unifi.SpeedtestStatus{}, unifi.Uplink{})
+
+	const lan = "lan,Default,Gateway,ctrl,"
+
+	a := assert.New(t)
+
+	// seriesByLabels keeps the last value sent, so a network_table sum sent before the stat.gw series would
+	// go unnoticed. Count the sends: each LAN series must be sent exactly once.
+	for _, name := range []string{
+		"unpoller_device_lan_receive_bytes_total",
+		"unpoller_device_lan_receive_dropped_total",
+		"unpoller_device_lan_receive_packets_total",
+		"unpoller_device_lan_transmit_bytes_total",
+		"unpoller_device_lan_transmit_packets_total",
+	} {
+		a.Equal(map[string]int{lan: 1}, sendsByLabels(t, r.sent, name), name+": stat.gw wins, the two are never both sent")
+	}
+
+	a.Equal(map[string]float64{lan: 12345}, seriesByLabels(t, r.sent, "unpoller_device_lan_receive_bytes_total"))
+	a.Equal(map[string]float64{lan: 3}, seriesByLabels(t, r.sent, "unpoller_device_lan_receive_dropped_total"))
+}
+
+func TestExportLANNetworksWithoutLANCounters(t *testing.T) {
+	t.Parallel()
+
+	const raw = `[
+		{"name": "Office tunnel", "purpose": "site-vpn"},
+		{"name": "Internet", "purpose": "wan", "rx_bytes": 9000, "tx_bytes": 9000},
+		{"name": "Spare", "purpose": "corporate"}
+	]`
+
+	var nt unifi.NetworkTable
+
+	require.NoError(t, json.Unmarshal([]byte(raw), &nt))
+
+	for name, table := range map[string]unifi.NetworkTable{"no LAN entry reports counters": nt, "empty table": nil} {
+		r := &fakeReport{}
+		labels := []string{"udm", "Default", "Gateway", "ctrl", ""}
+
+		testGatewayProm().exportUSGstats(r, labels, nil, table, unifi.SpeedtestStatus{}, unifi.Uplink{})
+
+		for series := range metricsByName(t, r.sent) {
+			assert.NotContains(t, series, "_lan_", name+": no LAN series, not zeros")
+		}
+	}
+}
+
 // seriesByLabels returns the value of each series named name, keyed by its joined labels.
 func seriesByLabels(t *testing.T, sent []*metric, name string) map[string]float64 {
 	t.Helper()
@@ -322,6 +464,21 @@ func seriesByLabels(t *testing.T, sent []*metric, name string) map[string]float6
 	for _, m := range sent {
 		if prometheusDescName(t, m.Desc) == name {
 			out[strings.Join(m.Labels, ",")] = metricFloat(t, m)
+		}
+	}
+
+	return out
+}
+
+// sendsByLabels counts how many times each series named name was sent, keyed by its joined labels.
+func sendsByLabels(t *testing.T, sent []*metric, name string) map[string]int {
+	t.Helper()
+
+	out := map[string]int{}
+
+	for _, m := range sent {
+		if prometheusDescName(t, m.Desc) == name {
+			out[strings.Join(m.Labels, ",")]++
 		}
 	}
 
