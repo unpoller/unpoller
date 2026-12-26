@@ -41,7 +41,7 @@ func (u *InfluxUnifi) batchClient(r report, s *unifi.Client) { // nolint: funlen
 		"essid":             s.Essid,
 		"bssid":             s.Bssid,
 		"channel":           s.Channel.Val,
-		"hostname":          s.Name,
+		"hostname":          s.Hostname,
 		"radio_desc":        s.RadioDescription,
 		"satisfaction":      s.Satisfaction.Val,
 		"bytes_r":           s.BytesR.Int64(),
