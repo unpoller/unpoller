@@ -50,3 +50,43 @@ func TestExportUSWPortRecordsPoECurrentInAmps(t *testing.T) {
 	assert.InDelta(t, 0.09155, got[0], 1e-9)
 	assert.InDelta(t, port.PoePower.Val/port.PoeVoltage.Val, got[0], 0.001)
 }
+
+func TestExportUSWWithoutStat(t *testing.T) {
+	t.Parallel()
+
+	// UniFi Network 11 can return a switch without the "stat" object.
+	var sw unifi.USW
+
+	require.NoError(t, json.Unmarshal([]byte(`{"adopted": true, "mac": "aa:bb:cc:00:00:01", "state": 1,
+		"port_table": [{"port_idx": 1, "up": true, "enable": true, "rx_bytes": 42}]}`), &sw))
+
+	reader := sdkmetric.NewManualReader()
+	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+
+	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
+
+	u := &OtelOutput{OtelUnifi: &OtelUnifi{Config: &Config{}}}
+
+	require.NotPanics(t, func() {
+		u.exportUSW(t.Context(), provider.Meter("test"), &Report{}, &sw)
+	})
+
+	var rm metricdata.ResourceMetrics
+
+	require.NoError(t, reader.Collect(t.Context(), &rm))
+
+	got := map[string]float64{}
+
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if g, ok := m.Data.(metricdata.Gauge[float64]); ok && len(g.DataPoints) == 1 {
+				got[m.Name] = g.DataPoints[0].Value
+			}
+		}
+	}
+
+	assert.NotContains(t, got, "unifi_device_usw_rx_bytes")
+	assert.NotContains(t, got, "unifi_device_usw_tx_bytes")
+	assert.InDelta(t, 1, got["unifi_device_usw_up"], 0)
+	assert.InDelta(t, 42, got["unifi_device_usw_port_rx_bytes"], 0)
+}
