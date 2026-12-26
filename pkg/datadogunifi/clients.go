@@ -32,7 +32,7 @@ func (u *DatadogUnifi) batchClient(r report, s *unifi.Client) { // nolint: funle
 		"use_fixed_ip": s.UseFixedIP.Txt,
 		"channel":      s.Channel.Txt,
 		"vlan":         s.Vlan.Txt,
-		"hostname":     s.Name,
+		"hostname":     s.Hostname,
 		"essid":        s.Essid,
 		"bssid":        s.Bssid,
 		"ip":           s.IP,
