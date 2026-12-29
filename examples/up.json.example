@@ -24,6 +24,7 @@
      "db":   "unifi",
      "verify_ssl": false,
      "interval":   "30s",
+     "round_poll_timestamps": false,
      "tags": {
        "customer": "abc_corp",
        "env":      "prod"

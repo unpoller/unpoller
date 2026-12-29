@@ -64,6 +64,8 @@
   # Setting this to something lower may lead to "zeros" in your data.
   # If you're getting zeros now, set this to "1m"
   interval = "30s"
+  # Round the poll time to the nearest second for better timestamp compression.
+  round_poll_timestamps = false
   ## Record data for disabled or down (unlinked) switch ports.
   dead_ports = false
 

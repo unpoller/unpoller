@@ -12,7 +12,9 @@ import (
 	influxV1 "github.com/influxdata/influxdb1-client/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/unpoller/unifi/v6"
 	"github.com/unpoller/unpoller/pkg/influxunifi"
+	"github.com/unpoller/unpoller/pkg/poller"
 	"github.com/unpoller/unpoller/pkg/unittest"
 	"golift.io/cnfg"
 	"gopkg.in/yaml.v3"
@@ -255,4 +257,38 @@ func TestInfluxV1Integration(t *testing.T) {
 	capturedTestData := mockCapture.toTestData()
 	buf, _ := yaml.Marshal(&capturedTestData)
 	log.Println("generated expectation yaml:\n" + string(buf))
+}
+
+func TestRoundPollTimestamps(t *testing.T) {
+	t.Parallel()
+
+	pollTime := time.Unix(1700000000, 750000000)
+	eventTime := time.Now().Truncate(time.Second).Add(123 * time.Millisecond)
+	metrics := &poller.Metrics{TS: pollTime, Clients: []any{&unifi.Client{Name: "test"}}}
+	events := &poller.Events{Logs: []any{&unifi.Event{Datetime: eventTime, Msg: "test"}}}
+
+	for _, round := range []bool{false, true} {
+		capture := &topologyPointCapture{}
+		u := &influxunifi.InfluxUnifi{
+			Version:        influxunifi.InfluxV1,
+			InfluxV1Client: capture,
+			InfluxDB: &influxunifi.InfluxDB{Config: &influxunifi.Config{
+				Interval:            cnfg.Duration{Duration: time.Minute},
+				RoundPollTimestamps: round,
+			}},
+		}
+
+		_, err := u.ReportMetrics(metrics, events)
+		require.NoError(t, err)
+		require.Len(t, capture.points, 2)
+
+		want := pollTime
+		if round {
+			want = time.Unix(1700000001, 0)
+		}
+
+		assert.Equal(t, want.UnixNano(), capture.points[0].UnixNano())
+		assert.Equal(t, eventTime.UnixNano(), capture.points[1].UnixNano())
+		assert.Equal(t, pollTime, metrics.TS)
+	}
 }

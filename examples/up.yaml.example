@@ -29,6 +29,7 @@ prometheus:
 influxdb:
   disable: false
   interval: "30s"
+  round_poll_timestamps: false
   url:  "http://127.0.0.1:8086"
   user: "unifipoller"
   pass: "unifipoller"
