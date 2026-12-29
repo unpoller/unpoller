@@ -40,6 +40,9 @@ const (
 type Config struct {
 	Interval cnfg.Duration `json:"interval,omitempty" toml:"interval,omitempty" xml:"interval" yaml:"interval"`
 
+	// RoundPollTimestamps rounds the poll time to the nearest second for points without an explicit timestamp.
+	RoundPollTimestamps bool `json:"round_poll_timestamps" toml:"round_poll_timestamps" xml:"round_poll_timestamps" yaml:"round_poll_timestamps"`
+
 	// Pass controls the influxdb v1 password to write metrics with
 	Pass string `json:"pass,omitempty" toml:"pass,omitempty" xml:"pass" yaml:"pass"`
 	// User controls the influxdb v1 user to write metrics with
@@ -451,9 +454,14 @@ func (u *InfluxUnifi) ReportMetrics(m *poller.Metrics, e *poller.Events) (*Repor
 
 // collect runs in a go routine and batches all the points.
 func (u *InfluxUnifi) collect(r report, ch chan *metric) {
+	pollTime := r.metrics().TS
+	if u.RoundPollTimestamps {
+		pollTime = pollTime.Round(time.Second)
+	}
+
 	for m := range ch {
 		if m.TS.IsZero() {
-			m.TS = r.metrics().TS
+			m.TS = pollTime
 		}
 
 		tags := u.mergeGlobalTags(m.Tags)

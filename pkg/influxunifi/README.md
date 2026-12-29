@@ -65,6 +65,14 @@ influxdb:
   pass: supersecret
 ```
 
+### Poll timestamps
+
+Set `round_poll_timestamps = true` under `[influxdb]` or set
+`UP_INFLUXDB_ROUND_POLL_TIMESTAMPS=true` to round poll times to the nearest
+second. This can improve timestamp compression in InfluxDB 1.x and 2.x.
+The default is `false`. The polling interval and explicit timestamps such
+as those on events and alarms are unchanged.
+
 ### Global Tags
 
 Tags configured under `tags` are attached to every measurement written to
