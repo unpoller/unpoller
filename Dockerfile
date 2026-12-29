@@ -1,4 +1,4 @@
-FROM busybox:latest@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4 AS builder
+FROM busybox:latest@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5 AS builder
 # we have to do this hop because distroless is bare without common shell commands
 
 RUN mkdir -p /etc/unpoller
