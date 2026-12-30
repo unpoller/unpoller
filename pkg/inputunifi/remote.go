@@ -207,6 +207,7 @@ func (u *InputUnifi) discoverRemoteControllers(apiKey string) ([]*Controller, er
 		}
 
 		controller.ID = console.ID
+		controller.Name = consoleName
 		controllers = append(controllers, controller)
 
 		u.Logf("Discovered console %s with %d site(s): %v", consoleName, len(sites), FormatRemoteSites(sites))

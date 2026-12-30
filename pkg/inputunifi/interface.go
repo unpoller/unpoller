@@ -375,6 +375,7 @@ func (u *InputUnifi) Metrics(filter *poller.Filter) (*poller.Metrics, error) {
 
 			metrics.ControllerStatuses = append(metrics.ControllerStatuses, poller.ControllerStatus{
 				Source: source,
+				Name:   c.Name,
 				Up:     false,
 			})
 
@@ -392,6 +393,7 @@ func (u *InputUnifi) Metrics(filter *poller.Filter) (*poller.Metrics, error) {
 
 			m.ControllerStatuses = append(m.ControllerStatuses, poller.ControllerStatus{
 				Source: source,
+				Name:   c.Name,
 				Up:     true,
 			})
 		}

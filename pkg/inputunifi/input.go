@@ -71,8 +71,10 @@ type Controller struct {
 	ConsoleID               string        `json:"console_id,omitempty"       toml:"console_id,omitempty"       xml:"console_id,omitempty"       yaml:"console_id,omitempty"`
 	Unifi                   *unifi.Unifi  `json:"-"                          toml:"-"                          xml:"-"                          yaml:"-"`
 	ID                      string        `json:"id,omitempty"` // this is an output, not an input.
-	skipMask                integrationSkipMask
-	skipMaskSet             bool
+	// Name is the console's name as UniFi reports it; an output, set by remote discovery.
+	Name        string `json:"name,omitempty"`
+	skipMask    integrationSkipMask
+	skipMaskSet bool
 }
 
 func (c *Controller) syncSkipMask() {
