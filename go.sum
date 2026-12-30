@@ -21,8 +21,8 @@ github.com/beorn7/perks v1.0.1/go.mod h1:G2ZrVWU2WbWT9wwq4/hrbKbnv/1ERSJQ0ibhJ6r
 github.com/bmatcuk/doublestar v1.1.1/go.mod h1:UD6OnuiIn0yFxxA2le/rnRU1G4RaI4UvFv1sNto9p6w=
 github.com/brianvoe/gofakeit/v6 v6.28.0 h1:Xib46XXuQfmlLS2EXRuJpqcw8St6qSZz75OUo0tgAW4=
 github.com/brianvoe/gofakeit/v6 v6.28.0/go.mod h1:Xj58BMSnFqcn/fAQeSK+/PLtC5kSb7FJIq4JyGa8vEs=
-github.com/cacarico/unifi/v6 v6.7.1-0.20261230141954-b98989ad75a1 h1:txzBb34bxmszFZi1Egf8wHuUB2R2HKxUJ+W05q4EouM=
-github.com/cacarico/unifi/v6 v6.7.1-0.20261230141954-b98989ad75a1/go.mod h1:ObFmlWmGBmX7lquLu8LRJOCV9xXELJKOU8LXEusv0A0=
+github.com/cacarico/unifi/v6 v6.7.1-0.20261230145348-4c93b1dffdab h1:OwR79VDV8+yufn0Mtoi5D6vY5jctB1WljP985SZ4B9I=
+github.com/cacarico/unifi/v6 v6.7.1-0.20261230145348-4c93b1dffdab/go.mod h1:ObFmlWmGBmX7lquLu8LRJOCV9xXELJKOU8LXEusv0A0=
 github.com/cenkalti/backoff/v7 v7.0.3 h1:oJlXCmDgfNcGYViwioz1cZ1kHebejP4OLfJ/gqMQVWA=
 github.com/cenkalti/backoff/v7 v7.0.3/go.mod h1:qcKBGwsu4hpxHtQ8tWYsQ+ifzx2+sS+Xx/3jfe30lI8=
 github.com/cespare/xxhash/v2 v2.3.0 h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs=

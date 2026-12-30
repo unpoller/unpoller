@@ -80,4 +80,4 @@ require (
 	google.golang.org/protobuf v1.36.12 // indirect
 )
 
-replace github.com/unpoller/unifi/v6 => github.com/cacarico/unifi/v6 v6.7.1-0.20261230141954-b98989ad75a1
+replace github.com/unpoller/unifi/v6 => github.com/cacarico/unifi/v6 v6.7.1-0.20261230145348-4c93b1dffdab
