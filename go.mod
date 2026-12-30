@@ -16,7 +16,7 @@ require (
 	github.com/prometheus/exporter-toolkit v0.21.0
 	github.com/spf13/pflag v1.1.0
 	github.com/stretchr/testify v1.12.1
-	github.com/unpoller/unifi/v6 v6.6.7
+	github.com/unpoller/unifi/v6 v6.8.0
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc v1.48.0
 	go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp v1.48.0
@@ -79,5 +79,3 @@ require (
 	google.golang.org/grpc v1.85.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 )
-
-replace github.com/unpoller/unifi/v6 => github.com/cacarico/unifi/v6 v6.7.1-0.20261230145348-4c93b1dffdab
