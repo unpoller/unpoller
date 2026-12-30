@@ -1039,6 +1039,10 @@ func (u *InputUnifi) augmentMetrics(c *Controller, metrics *Metrics) *poller.Met
 	}
 
 	for _, ds := range metrics.IntegrationDevStats {
+		if c.DefaultSiteNameOverride != "" && isDefaultSiteName(ds.SiteName) {
+			ds.SiteName = c.DefaultSiteNameOverride
+		}
+
 		m.IntegrationDevStats = append(m.IntegrationDevStats, ds)
 	}
 

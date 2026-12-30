@@ -20,9 +20,9 @@ type integrationDevice struct {
 }
 
 func descIntegrationDevice(ns string) *integrationDevice {
-	labels := []string{"device_id"}
-	radioLabels := []string{"device_id", "frequency_ghz"}
-	uplinkLabels := []string{"device_id", "uplink_index"}
+	labels := []string{"device_id", "name", "model", "mac", "site_name", "source"}
+	radioLabels := append([]string{"frequency_ghz"}, labels...)
+	uplinkLabels := append([]string{"uplink_index"}, labels...)
 
 	return &integrationDevice{
 		CPUUtilizationPct:    prometheus.NewDesc(ns+"integration_device_cpu_utilization_pct", "Device CPU utilization percentage (Integration/v1)", labels, nil),
@@ -42,7 +42,7 @@ func (u *promUnifi) exportIntegrationDeviceStats(r report, ds *unifi.Integration
 		return
 	}
 
-	labels := []string{ds.DeviceID}
+	labels := []string{ds.DeviceID, ds.Name, ds.Model, ds.MAC, ds.SiteName, ds.SourceName}
 
 	r.send([]*metric{
 		{u.IntegrationDevice.CPUUtilizationPct, gauge, ds.CPUUtilizationPct, labels},
@@ -54,7 +54,7 @@ func (u *promUnifi) exportIntegrationDeviceStats(r report, ds *unifi.Integration
 	})
 
 	for _, radio := range ds.Radios {
-		radioLabels := []string{ds.DeviceID, radio.FrequencyGHz.Txt}
+		radioLabels := append([]string{radio.FrequencyGHz.Txt}, labels...)
 
 		r.send([]*metric{
 			{u.IntegrationDevice.RadioTxRetriesPct, gauge, radio.TxRetriesPct, radioLabels},
@@ -62,7 +62,7 @@ func (u *promUnifi) exportIntegrationDeviceStats(r report, ds *unifi.Integration
 	}
 
 	for i, uplink := range ds.Uplinks {
-		uplinkLabels := []string{ds.DeviceID, fmt.Sprint(i)}
+		uplinkLabels := append([]string{fmt.Sprint(i)}, labels...)
 
 		r.send([]*metric{
 			{u.IntegrationDevice.UplinkRxRateBps, gauge, uplink.RxRateBps, uplinkLabels},
