@@ -75,6 +75,9 @@ unifi:
     # protect_api_key: "unifiprotectapikey"
     # Set true only on a Protect-only console (UNVR): skips the Network API entirely.
     disable_network: false
+    # Set true only when api_key cannot reach the private Network API (e.g. a read-only
+    # Site Manager key in remote mode): polls Integration/v1 only.
+    integration_only: false
     # Integration/v1 collections to skip (e.g. ["hotspot_vouchers"] for view-only API keys).
     skip_integration: []
     save_dpi:    false
@@ -101,6 +104,9 @@ unifi:
       # protect_api_key: "unifiprotectapikey"
       # Set true only on a Protect-only console (UNVR): skips the Network API entirely.
       disable_network: false
+      # Set true only when api_key cannot reach the private Network API (e.g. a read-only
+      # Site Manager key in remote mode): polls Integration/v1 only.
+      integration_only: false
       # Integration/v1 collections to skip (e.g. ["hotspot_vouchers"] for view-only API keys).
       skip_integration: []
       save_dpi:    false

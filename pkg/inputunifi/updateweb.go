@@ -83,6 +83,7 @@ func formatControllers(controllers []*Controller) []*Controller {
 			SaveProtectLogs:    c.SaveProtectLogs,
 			SaveProtectDevices: c.SaveProtectDevices,
 			DisableNetwork:     c.DisableNetwork,
+			IntegrationOnly:    c.IntegrationOnly,
 			SaveIDs:            c.SaveIDs,
 			SaveDPI:            c.SaveDPI,
 			HashPII:            c.HashPII,

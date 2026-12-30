@@ -36,9 +36,15 @@ func (u *InputUnifi) collectControllerEvents(c *Controller) ([]any, error) {
 	// A Protect-only console (UNVR) has no sites and no Network application, so every
 	// site-scoped collector below would fail. collectProtectLogs is the only one that is not
 	// site-scoped -- it already ignores the argument. See unpoller/unpoller#1066.
-	if *c.DisableNetwork {
+	//
+	// An integration-only controller has no events at all: Integration/v1 serves none, and
+	// every collector here reads the private Network API or needs a login session.
+	switch {
+	case *c.DisableNetwork:
 		calls = []caller{u.collectProtectLogs}
-	} else {
+	case *c.IntegrationOnly:
+		calls = nil
+	default:
 		// Get the sites we care about.
 		if sites, err = u.getFilteredSites(c); err != nil {
 			return nil, fmt.Errorf("unifi.GetSites(): %w", err)
