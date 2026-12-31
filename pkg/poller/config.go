@@ -83,6 +83,8 @@ type Flags struct {
 type ControllerStatus struct {
 	// Source is a stable identifier for the controller (URL or configured ID).
 	Source string
+	// Name is the controller's name as UniFi reports it; empty when it is not known.
+	Name string
 	// Up is true when the last poll of this controller succeeded.
 	Up bool
 }

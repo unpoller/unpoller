@@ -357,7 +357,7 @@ func (u *promUnifi) Run(c poller.Collect) error {
 		Help: "Whether the most recent background poll of the UniFi controller succeeded (1) or failed (0). " +
 			"Reflects the last poll attempt, not real-time health; pair with " +
 			u.Namespace + "_prometheus_cache_age_seconds for liveness signals when scrapes are served from a stale cache.",
-	}, []string{"source"})
+	}, []string{"source", "name"})
 	u.refreshFailures = prometheus.NewCounter(prometheus.CounterOpts{
 		Name: u.Namespace + "_prometheus_refresh_failures_total",
 		Help: "Total background metrics refresh failures since process start.",
@@ -733,7 +733,7 @@ func (u *promUnifi) collect(ch chan<- prometheus.Metric, filter *poller.Filter) 
 				val = 1.0
 			}
 
-			u.controllerUp.WithLabelValues(cs.Source).Set(val)
+			u.controllerUp.WithLabelValues(cs.Source, cs.Name).Set(val)
 		}
 	}
 

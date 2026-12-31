@@ -14,6 +14,11 @@ func (u *DatadogUnifi) batchIntegrationDevStats(r report, ids *unifi.Integration
 
 	tags := cleanTags(map[string]string{
 		"device_id": ids.DeviceID,
+		"name":      ids.Name,
+		"model":     ids.Model,
+		"mac":       ids.MAC,
+		"site_name": ids.SiteName,
+		"source":    ids.SourceName,
 	})
 
 	tagSlice := tagMapToTags(tags)

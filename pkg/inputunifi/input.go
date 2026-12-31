@@ -48,6 +48,7 @@ type Controller struct {
 	SaveProtectDevices      *bool         `json:"save_protect_devices"       toml:"save_protect_devices"       xml:"save_protect_devices"       yaml:"save_protect_devices"`
 	ProtectAPIKey           string        `json:"protect_api_key"            toml:"protect_api_key"            xml:"protect_api_key"            yaml:"protect_api_key"`
 	DisableNetwork          *bool         `json:"disable_network"            toml:"disable_network"            xml:"disable_network"            yaml:"disable_network"`
+	IntegrationOnly         *bool         `json:"integration_only"           toml:"integration_only"           xml:"integration_only"           yaml:"integration_only"`
 	SaveIDs                 *bool         `json:"save_ids"                   toml:"save_ids"                   xml:"save_ids"                   yaml:"save_ids"`
 	SaveDPI                 *bool         `json:"save_dpi"                   toml:"save_dpi"                   xml:"save_dpi"                   yaml:"save_dpi"`
 	SaveTraffic             *bool         `json:"save_traffic"               toml:"save_traffic"               xml:"save_traffic"               yaml:"save_traffic"`
@@ -70,8 +71,10 @@ type Controller struct {
 	ConsoleID               string        `json:"console_id,omitempty"       toml:"console_id,omitempty"       xml:"console_id,omitempty"       yaml:"console_id,omitempty"`
 	Unifi                   *unifi.Unifi  `json:"-"                          toml:"-"                          xml:"-"                          yaml:"-"`
 	ID                      string        `json:"id,omitempty"` // this is an output, not an input.
-	skipMask                integrationSkipMask
-	skipMaskSet             bool
+	// Name is the console's name as UniFi reports it; an output, set by remote discovery.
+	Name        string `json:"name,omitempty"`
+	skipMask    integrationSkipMask
+	skipMaskSet bool
 }
 
 func (c *Controller) syncSkipMask() {
@@ -221,6 +224,12 @@ func (u *InputUnifi) getUnifi(c *Controller) error {
 		cfg.Pass = ""
 	}
 
+	// Integration/v1 authenticates with the key alone and has no session to log in to.
+	if *c.IntegrationOnly {
+		cfg.User = ""
+		cfg.Pass = ""
+	}
+
 	var lastErr error
 
 	backoff := 30 * time.Second
@@ -230,9 +239,17 @@ func (u *InputUnifi) getUnifi(c *Controller) error {
 		// GetServerData() -- a GET of /proxy/network/status -- gets the UniFi OS SPA HTML back
 		// and fails the whole controller. NewProtectClient skips that probe and validates the
 		// Protect Integration API instead. See unpoller/unpoller#1066.
-		if *c.DisableNetwork {
+		//
+		// An integration-only controller has a Network application, but its API key is
+		// refused on every private Network endpoint, /proxy/network/status included: a
+		// read-only UniFi Site Manager key through api.ui.com gets 403 there. NewIntegrationClient
+		// validates the key against Integration/v1 instead.
+		switch {
+		case *c.DisableNetwork:
 			c.Unifi, lastErr = unifi.NewProtectClient(cfg)
-		} else {
+		case *c.IntegrationOnly:
+			c.Unifi, lastErr = unifi.NewIntegrationClient(cfg)
+		default:
 			c.Unifi, lastErr = unifi.NewUnifi(cfg)
 		}
 
@@ -281,7 +298,7 @@ func (u *InputUnifi) checkSites(c *Controller) error {
 
 	u.LogDebugf("Checking Controller Sites List")
 
-	sites, err := c.Unifi.GetSites()
+	sites, err := u.listSites(c)
 	if err != nil {
 		return fmt.Errorf("controller: %w", err)
 	}
@@ -404,6 +421,10 @@ func (u *InputUnifi) setDefaults(c *Controller) { //nolint:cyclop
 
 	if c.DisableNetwork == nil {
 		c.DisableNetwork = &f
+	}
+
+	if c.IntegrationOnly == nil {
+		c.IntegrationOnly = &f
 	}
 
 	if c.SaveAlarms == nil {
@@ -546,6 +567,10 @@ func (u *InputUnifi) setControllerDefaults(c *Controller) *Controller { //nolint
 
 	if c.DisableNetwork == nil {
 		c.DisableNetwork = u.Default.DisableNetwork
+	}
+
+	if c.IntegrationOnly == nil {
+		c.IntegrationOnly = u.Default.IntegrationOnly
 	}
 
 	if c.SaveAlarms == nil {

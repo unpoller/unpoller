@@ -93,6 +93,7 @@ func (u *InputUnifi) Initialize(l poller.Logger) error {
 	for i, c := range u.Controllers {
 		u.warnProtectOnly(u.setControllerDefaults(c))
 		u.warnSkipIntegration(c)
+		u.warnIntegrationOnly(c)
 
 		if err := u.getUnifi(c); err != nil {
 			u.LogErrorf("Controller %d of %d Auth or Connection Error, retrying: %v", i+1, len(u.Controllers), err)
@@ -141,6 +142,7 @@ func (u *InputUnifi) DebugInput() (bool, error) {
 	for i, c := range u.Controllers {
 		u.setControllerDefaults(c)
 		u.warnSkipIntegration(c)
+		u.warnIntegrationOnly(c)
 
 		if err := u.getUnifi(c); err != nil {
 			u.LogErrorf("Controller %d of %d Auth or Connection Error, retrying: %v", i+1, len(u.Controllers), err)
@@ -189,8 +191,11 @@ func (u *InputUnifi) logController(c *Controller) {
 		}
 	}
 
-	if *c.DisableNetwork {
+	switch {
+	case *c.DisableNetwork:
 		mode += " (Protect only: no Network application)"
+	case *c.IntegrationOnly:
+		mode += " (Integration API only: private Network API not queried)"
 	}
 
 	u.Logf("   => Mode: %s", mode)
@@ -205,7 +210,7 @@ func (u *InputUnifi) logController(c *Controller) {
 	}
 
 	switch {
-	case c.Remote:
+	case c.Remote, *c.IntegrationOnly && !*c.DisableNetwork:
 		u.Logf("   => API Key: %v", c.APIKey != "")
 	case *c.DisableNetwork && !*c.SaveProtectLogs:
 		// getUnifi withholds the credentials entirely in this case, so naming a user here
@@ -228,6 +233,15 @@ func (u *InputUnifi) logController(c *Controller) {
 	}
 
 	u.Logf("   => Poll Sites: %s", strings.Join(c.Sites, ", "))
+
+	// The save_* settings below all select private Network API collections, which an
+	// integration-only controller never requests. skip_integration is the one that applies.
+	if *c.IntegrationOnly {
+		u.logSkipIntegration(c)
+
+		return
+	}
+
 	u.Logf("   => Save Sites %v / Save DPI %v (metrics)", *c.SaveSites, *c.SaveDPI)
 	u.Logf("   => Save Events %v / Save Syslog %v / Save IDs %v (logs)", *c.SaveEvents, *c.SaveSyslog, *c.SaveIDs)
 	u.Logf("   => Save Alarms %v / Anomalies %v", *c.SaveAlarms, *c.SaveAnomal)
@@ -235,15 +249,20 @@ func (u *InputUnifi) logController(c *Controller) {
 	u.Logf("   => Save Traffic %v", *c.SaveTraffic)
 	u.Logf("   => Save Speed Tests: %v", *c.SaveSpeedTest)
 	u.Logf("   => Skip Device Tags: %v", *c.SkipDeviceTags)
+	u.logSkipIntegration(c)
+}
 
-	if len(c.SkipIntegration) > 0 {
-		sanitized := make([]string, len(c.SkipIntegration))
-		for i, v := range c.SkipIntegration {
-			sanitized[i] = sanitizeLogValue(v)
-		}
-
-		u.Logf("   => Skip Integration: %s", strings.Join(sanitized, ", "))
+func (u *InputUnifi) logSkipIntegration(c *Controller) {
+	if len(c.SkipIntegration) == 0 {
+		return
 	}
+
+	sanitized := make([]string, len(c.SkipIntegration))
+	for i, v := range c.SkipIntegration {
+		sanitized[i] = sanitizeLogValue(v)
+	}
+
+	u.Logf("   => Skip Integration: %s", strings.Join(sanitized, ", "))
 }
 
 // warnDynamic reports that the default credentials go to whatever URL a scrape asks for.
@@ -356,6 +375,7 @@ func (u *InputUnifi) Metrics(filter *poller.Filter) (*poller.Metrics, error) {
 
 			metrics.ControllerStatuses = append(metrics.ControllerStatuses, poller.ControllerStatus{
 				Source: source,
+				Name:   c.Name,
 				Up:     false,
 			})
 
@@ -373,6 +393,7 @@ func (u *InputUnifi) Metrics(filter *poller.Filter) (*poller.Metrics, error) {
 
 			m.ControllerStatuses = append(m.ControllerStatuses, poller.ControllerStatus{
 				Source: source,
+				Name:   c.Name,
 				Up:     true,
 			})
 		}
@@ -428,6 +449,16 @@ func (u *InputUnifi) RawMetrics(filter *poller.Filter) ([]byte, error) {
 		}
 
 		return nil, fmt.Errorf("%s: %w", c.URL, ErrNetworkDisabled)
+	}
+
+	// Likewise every site-scoped kind below reads the private Network API, which an
+	// integration-only key is refused on. The raw-path kind still reaches Integration/v1.
+	if *c.IntegrationOnly {
+		if filter.Kind == "other" || filter.Kind == "o" {
+			return c.Unifi.GetJSON(filter.Path)
+		}
+
+		return nil, fmt.Errorf("%s: %w", c.URL, ErrIntegrationOnly)
 	}
 
 	if err := u.checkSites(c); err != nil {

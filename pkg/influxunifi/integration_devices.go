@@ -2,6 +2,7 @@ package influxunifi
 
 import (
 	"fmt"
+	"maps"
 
 	"github.com/unpoller/unifi/v6"
 )
@@ -14,6 +15,11 @@ func (u *InfluxUnifi) batchIntegrationDeviceStats(r report, ds *unifi.Integratio
 
 	tags := map[string]string{
 		"device_id": ds.DeviceID,
+		"name":      ds.Name,
+		"model":     ds.Model,
+		"mac":       ds.MAC,
+		"site_name": ds.SiteName,
+		"source":    ds.SourceName,
 	}
 
 	fields := map[string]any{
@@ -28,10 +34,8 @@ func (u *InfluxUnifi) batchIntegrationDeviceStats(r report, ds *unifi.Integratio
 	r.send(&metric{Table: "integration_device_stats", Tags: tags, Fields: fields})
 
 	for _, radio := range ds.Radios {
-		radioTags := map[string]string{
-			"device_id":     ds.DeviceID,
-			"frequency_ghz": radio.FrequencyGHz.Txt,
-		}
+		radioTags := maps.Clone(tags)
+		radioTags["frequency_ghz"] = radio.FrequencyGHz.Txt
 
 		r.send(&metric{
 			Table: "integration_device_radio",
@@ -43,10 +47,8 @@ func (u *InfluxUnifi) batchIntegrationDeviceStats(r report, ds *unifi.Integratio
 	}
 
 	for i, uplink := range ds.Uplinks {
-		uplinkTags := map[string]string{
-			"device_id":    ds.DeviceID,
-			"uplink_index": fmt.Sprint(i),
-		}
+		uplinkTags := maps.Clone(tags)
+		uplinkTags["uplink_index"] = fmt.Sprint(i)
 
 		r.send(&metric{
 			Table: "integration_device_uplink",

@@ -123,7 +123,16 @@ func (u *InputUnifi) pollController(c *Controller) (*poller.Metrics, error) {
 	// A Protect-only console (UNVR) has no Network application: no sites, and nothing behind
 	// /proxy/network to poll. Skipping the whole Network pass is what lets it reach the
 	// Protect collection below, which is not site-scoped. See unpoller/unpoller#1066.
-	if !*c.DisableNetwork {
+	//
+	// An integration-only controller has a Network application but a key that is refused on
+	// its private API, so only the Integration/v1 pass runs for it.
+	switch {
+	case *c.DisableNetwork:
+	case *c.IntegrationOnly:
+		if err := u.pollIntegrationOnly(c, m); err != nil {
+			return nil, err
+		}
+	default:
 		// Get the sites we care about.
 		sites, err := u.getFilteredSites(c)
 		if err != nil {
@@ -1030,6 +1039,10 @@ func (u *InputUnifi) augmentMetrics(c *Controller, metrics *Metrics) *poller.Met
 	}
 
 	for _, ds := range metrics.IntegrationDevStats {
+		if c.DefaultSiteNameOverride != "" && isDefaultSiteName(ds.SiteName) {
+			ds.SiteName = c.DefaultSiteNameOverride
+		}
+
 		m.IntegrationDevStats = append(m.IntegrationDevStats, ds)
 	}
 
@@ -1542,7 +1555,7 @@ func (u *InputUnifi) getFilteredSites(c *Controller) ([]*unifi.Site, error) {
 	u.RLock()
 	defer u.RUnlock()
 
-	sites, err := c.Unifi.GetSites()
+	sites, err := u.listSites(c)
 	if err != nil {
 		return nil, fmt.Errorf("controller: %w", err)
 	}

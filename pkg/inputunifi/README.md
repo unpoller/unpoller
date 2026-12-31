@@ -81,6 +81,58 @@ alongside your normal ones.
 
 See [unpoller/unpoller#1066](https://github.com/unpoller/unpoller/issues/1066).
 
+## Integration-only API keys (read-only Site Manager keys)
+
+Some API keys are only granted the Network application's public Integration/v1 API. The
+common case is a **read-only UniFi Site Manager key** used in remote mode: the cloud
+connector (`api.ui.com`) answers it on `/proxy/network/integration/` and refuses every
+other Network path, including the `/proxy/network/status` probe UnPoller starts with:
+
+```
+[ERROR] Controller 1 of 18 Auth or Connection Error, retrying: unifi controller: (user: ):
+        https://api.ui.com/v1/connector/consoles/<id>/proxy/network/status
+        (status: 403 Forbidden): authentication failed
+```
+
+The body of that 403 says why: `insufficient permissions: a read grant reaches each
+application's public integration API (/proxy/{app}/integration/) only; private application
+APIs need full access`. Discovery still works, so the consoles are listed and then every
+one of them fails.
+
+Set `integration_only = true` to poll such a controller through Integration/v1 alone
+(Network 9.3.43+). In remote mode set it under `[unifi.defaults]`, which discovered
+consoles inherit:
+
+```toml
+[unifi]
+  remote         = true
+  remote_api_key = "read-only-site-manager-key"
+
+[unifi.defaults]
+  integration_only = true
+```
+
+As environment variables this is `UP_UNIFI_DEFAULT_INTEGRATION_ONLY=true`, or
+`UP_UNIFI_CONTROLLER_0_INTEGRATION_ONLY=true` for one controller.
+
+| | With `integration_only = true` |
+|---|---|
+| Authentication | `api_key` only; validated against `/proxy/network/integration/v1/info` |
+| Site list and the `sites` filter | ✅ from Integration/v1 |
+| Device statistics (`integration_device_*`: CPU, memory, load, uptime, uplink rate, radio retries) | ✅ |
+| Other Integration/v1 collections (Wi-Fi broadcasts, firewall zones, VPN, …) | ✅ unless named in `skip_integration` |
+| Protect devices (`save_protect_devices`) | ✅ unchanged |
+| Clients, devices, switch ports, site health, DPI, speed tests, DHCP, topology | ❌ never polled |
+| Events, syslog, alarms, anomalies, IDs | ❌ never polled |
+
+This is much less data than a normal poll: everything in the last two rows comes from the
+private API, which the key cannot read. The Network-only `save_*` options are ignored. Use
+it when a key that cannot change anything on the console matters more than the full metric
+set; a key or account with full access should leave it at `false`.
+
+UnPoller logs an error at startup if `integration_only` is set without an `api_key`,
+together with `disable_network` (which wins), or with every collection skipped.
+
 ## Integration/v1 API opt-out
 
 When `api_key` is configured, UnPoller queries the UniFi Network Integration/v1 API
