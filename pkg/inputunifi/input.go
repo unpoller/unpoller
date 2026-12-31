@@ -615,6 +615,11 @@ func (u *InputUnifi) setControllerDefaults(c *Controller) *Controller { //nolint
 		c.User = ""
 		c.Pass = ""
 	} else {
+		// A controller with its own user or pass keeps using them.
+		if c.APIKey == "" && c.User == "" && c.Pass == "" {
+			c.APIKey = u.Default.APIKey
+		}
+
 		// Local mode: use API key if provided, otherwise user/pass
 		if c.APIKey == "" {
 			if c.Pass == "" {

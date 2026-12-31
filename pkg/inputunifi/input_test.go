@@ -452,3 +452,63 @@ func (l *captureLogger) infoLines() string {
 
 	return strings.Join(l.infos, "\n")
 }
+
+// A controller without credentials of its own uses the api_key from [unifi.defaults].
+func TestControllerInheritsDefaultAPIKey(t *testing.T) {
+	t.Parallel()
+
+	const defaultKey = "default-api-key"
+
+	for _, tc := range []struct {
+		name       string
+		controller inputunifi.Controller
+		wantKey    string
+		wantUser   string
+		wantPass   string
+	}{
+		{name: "no credentials", wantKey: defaultKey},
+		{name: "own api key", controller: inputunifi.Controller{APIKey: "own-key"}, wantKey: "own-key"},
+		{
+			name:       "own user and pass",
+			controller: inputunifi.Controller{User: "ro-user", Pass: "secret"},
+			wantUser:   "ro-user", wantPass: "secret",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			var (
+				mu   sync.Mutex
+				keys []string
+			)
+
+			fake := (&integrationFake{}).start(t)
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				keys = append(keys, r.Header.Get("X-API-Key"))
+				mu.Unlock()
+
+				fake.Config.Handler.ServeHTTP(w, r)
+			}))
+			t.Cleanup(srv.Close)
+
+			c := tc.controller
+			c.URL = srv.URL
+
+			u := &inputunifi.InputUnifi{Config: &inputunifi.Config{
+				Default:     inputunifi.Controller{APIKey: defaultKey},
+				Controllers: []*inputunifi.Controller{&c},
+			}}
+			require.NoError(t, u.Initialize(nil))
+
+			assert.Equal(t, tc.wantKey, c.APIKey)
+			assert.Equal(t, tc.wantUser, c.User)
+			assert.Equal(t, tc.wantPass, c.Pass)
+
+			mu.Lock()
+			defer mu.Unlock()
+
+			assert.Contains(t, keys, tc.wantKey, "the controller should get this key")
+		})
+	}
+}
